@@ -11,6 +11,7 @@ from constants import (
 )
 from systems.health import HealthSystem
 from systems.inventory import Inventory
+from systems.progression import ProgressionSystem
 
 
 class Player(Actor):
@@ -62,7 +63,8 @@ class Player(Actor):
         # Системы
         self.health_system = HealthSystem(НАЧАЛЬНОЕ_КОЛИЧЕСТВО_СВЕЧЕЙ)
         self.inventory = Inventory()
-        
+        self.progression = ProgressionSystem()
+
         # Здоровье (свойства для совместимости)
         self.is_invincible = False
         self.invincible_timer = 0
@@ -219,6 +221,19 @@ class Player(Actor):
         self.health_system.heal(amount)
         print(f"💚 Исцелено {amount} HP! {self.health_system.debug_info()}")
     
+    def gain_experience(self, amount: int):
+        """Получить опыт
+        Args:
+            amount: Количество опыта
+        """
+        leveled_up = self.progression.add_experience(amount)
+        print(f"⭐ +{amount} опыта! {self.progression.debug_info()}")
+        
+        if leveled_up:
+            # Пока просто выводим сообщение.
+            # Позже здесь сделаем выбор: +Свеча или +Боевой Навык.
+            print("⬆️ Новый уровень!")
+
     def draw(self, surface):
         """Отрисовать персонажа"""
         # Цвет персонажа зависит от состояния

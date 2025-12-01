@@ -121,6 +121,24 @@ class HUD:
             True, (200, 200, 200)
         )
         surface.blit(hint_text, (self.width // 2 - 250, self.height - 25))
+
+    def draw_progression(self, surface, player):
+        """Показать уровень и опыт"""
+        level = player.progression.level
+        exp = player.progression.experience
+        exp_to_next = player.progression.exp_to_next
+
+        level_text = self.font_small.render(
+            f"Уровень: {level}  Опыта: {exp}/{exp_to_next}", True, (100, 200, 255)
+        )
+        surface.blit(level_text, (10, 140))
+
+        width = 180
+        bar_y = 170
+        prog = player.progression.get_progress()
+        pygame.draw.rect(surface, (100, 100, 100), (10, bar_y, width, 10))
+        pygame.draw.rect(surface, (50, 220, 120), (10, bar_y, int(width * prog), 10))
+        pygame.draw.rect(surface, (40, 40, 40), (10, bar_y, width, 10), 1)
     
     def draw_all(self, surface, player, clock):
         """Отрисовать весь HUD
@@ -136,7 +154,7 @@ class HUD:
         self.draw_fps(surface, clock)
         self.draw_coordinates(surface, player)
         self.draw_controls_hint(surface)
-
+        self.draw_progression(surface, player)
 
 class FloatingText:
     """Всплывающий текст (урон, исцеление и т.д.)"""

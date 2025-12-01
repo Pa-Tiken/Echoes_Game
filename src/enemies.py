@@ -95,7 +95,7 @@ class Enemy(Actor):
         """Дропнуть лут"""
         souls = random.randint(self.souls_min, self.souls_max)
         coins = random.randint(self.coins_min, self.coins_max)
-        exp = random.randint(self.exp_min, self.exp_max)
+        exp = random.randint(10, 20)
         return souls, coins, exp
     
     def apply_gravity(self):

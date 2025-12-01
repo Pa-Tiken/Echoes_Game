@@ -61,6 +61,9 @@ class Game:
         # Таймер для отладки атак
         self.attack_debug_timer = 0
         
+        # Инвентарь открыт?
+        self.inventory_open = False
+        
         print(f"✅ Игра инициализирована: {ШИРИНА_ЭКРАНА}x{ВЫСОТА_ЭКРАНА} @ {FPS} FPS")
     
     def add_platforms(self):
@@ -100,13 +103,32 @@ class Game:
                     self.running = False
                     print("❌ Игра закрыта клавишей ESC")
                 
+                # Открыть инвентарь
+                if event.key == pygame.K_TAB:
+                    self.inventory_open = not self.inventory_open
+                    if self.inventory_open:
+                        print("📦 Инвентарь ОТКРЫТ")
+                    else:
+                        print("📦 Инвентарь ЗАКРЫТ")
+                
                 # Тестирование урона
                 if event.key == pygame.K_h:
                     self.player.take_damage(1)
                     print(f"💔 Персонаж получил урон! HP: {self.player.current_hp}/{self.player.max_hp}")
+                
+                # Использовать Волю
+                if event.key == pygame.K_w:
+                    if self.player.health_system.use_will(1):
+                        print(f"⚡ Используется Воля! {self.player.health_system.debug_info()}")
+                    else:
+                        print("❌ Недостаточно Воли!")
     
     def update_player(self, dt):
         """Обновить персонажа"""
+        # Если инвентарь открыт, не обрабатываем движение
+        if self.inventory_open:
+            return
+        
         # Получаем нажатые клавиши
         keys = pygame.key.get_pressed()
         
@@ -134,6 +156,11 @@ class Game:
         """Обновить врагов"""
         for enemy in self.enemies[:]:
             if not enemy.is_alive:
+                # Враг мёртв - дропаем лут
+                souls, coins, exp = enemy.drop_loot()
+                self.player.inventory.add_souls(souls)
+                self.player.inventory.add_coins(coins)
+                self.player.gain_experience(exp)
                 self.enemies.remove(enemy)
                 continue
             
@@ -142,6 +169,9 @@ class Game:
     
     def check_enemy_attacks(self):
         """Проверить атаки врагов на персонажа"""
+        if self.inventory_open:
+            return
+        
         for enemy in self.enemies:
             if enemy.state == "attack":
                 # Враг пытается атаковать
@@ -158,6 +188,9 @@ class Game:
     
     def check_player_attacks(self):
         """Проверить атаки персонажа"""
+        if self.inventory_open:
+            return
+        
         keys = pygame.key.get_pressed()
         
         # Если игрок нажимает кнопку атаки
@@ -165,7 +198,7 @@ class Game:
             if self.player.attack_cooldown <= 0:
                 self.player.is_attacking = True
                 self.player.attack_cooldown = self.player.attack_cooldown_max
-                self.attack_debug_timer = 10  # Визуальная обратная связь
+                self.attack_debug_timer = 10
                 
                 hit_count = 0
                 
@@ -255,6 +288,74 @@ class Game:
         for text in self.floating_texts:
             text.draw(self.screen)
     
+    def draw_inventory(self):
+        """Отрисовать инвентарь"""
+        # Полупрозрачный оверлей
+        overlay = pygame.Surface((ШИРИНА_ЭКРАНА, ВЫСОТА_ЭКРАНА))
+        overlay.set_alpha(200)
+        overlay.fill((0, 0, 0))
+        self.screen.blit(overlay, (0, 0))
+        
+        # Заголовок
+        font_title = pygame.font.Font(None, 48)
+        title = font_title.render("ИНВЕНТАРЬ", True, (255, 200, 100))
+        self.screen.blit(title, (ШИРИНА_ЭКРАНА // 2 - 150, 50))
+        
+        font_small = pygame.font.Font(None, 24)
+        
+        # Рисуем слоты инвентаря (3x3)
+        slot_size = 60
+        slot_spacing = 10
+        start_x = ШИРИНА_ЭКРАНА // 2 - (slot_size * 3 + slot_spacing * 2) // 2
+        start_y = 150
+        
+        for i in range(9):
+            col = i % 3
+            row = i // 3
+            x = start_x + col * (slot_size + slot_spacing)
+            y = start_y + row * (slot_size + slot_spacing)
+            
+            # Рисуем слот
+            pygame.draw.rect(self.screen, (100, 100, 100), (x, y, slot_size, slot_size))
+            pygame.draw.rect(self.screen, (255, 255, 255), (x, y, slot_size, slot_size), 2)
+            
+            # Если есть предмет в слоте
+            if self.player.inventory.slots[i]:
+                item = self.player.inventory.slots[i]
+                item_text = font_small.render(item.name[:10], True, (255, 255, 255))
+                self.screen.blit(item_text, (x + 5, y + 10))
+                
+                qty_text = font_small.render(f"x{item.quantity}", True, (200, 200, 200))
+                self.screen.blit(qty_text, (x + 5, y + 35))
+        
+        # Информация о ресурсах
+        resources_y = start_y + 4 * (slot_size + slot_spacing)
+        
+        souls_text = font_small.render(
+            f"👻 Души: {self.player.inventory.souls}",
+            True, (150, 150, 255)
+        )
+        self.screen.blit(souls_text, (start_x, resources_y))
+        
+        coins_text = font_small.render(
+            f"💰 Медяки: {self.player.inventory.coins}",
+            True, (200, 200, 0)
+        )
+        self.screen.blit(coins_text, (start_x, resources_y + 30))
+        
+        # Информация об оружии
+        if self.player.inventory.current_weapon:
+            weapon = self.player.inventory.current_weapon
+            weapon_text = font_small.render(
+                f"⚔️ Оружие: {weapon.name} (Урон: {weapon.get_total_damage()})",
+                True, (255, 100, 100)
+            )
+            self.screen.blit(weapon_text, (start_x, resources_y + 60))
+        
+        # Подсказка
+        hint = font_small.render("TAB: Закрыть инвентарь", True, (200, 200, 200))
+        self.screen.blit(hint, (ШИРИНА_ЭКРАНА // 2 - 150, ВЫСОТА_ЭКРАНА - 50))
+    
     def draw(self):
         """Отрисовка всего на экран"""
         # Очищаем экран
@@ -265,6 +366,10 @@ class Game:
         
         # Рисуем UI
         self.hud.draw_all(self.screen, self.player, self.clock)
+        
+        # Рисуем инвентарь если открыт
+        if self.inventory_open:
+            self.draw_inventory()
         
         # Отладочная информация
         if self.state == "КОНЕЦ":
@@ -282,6 +387,8 @@ class Game:
         print("  ← → Движение влево-вправо")
         print("  SPACE Прыжок")
         print("  A Атака (держи нажатой для спама)")
+        print("  TAB Инвентарь")
+        print("  W Использовать Волю")
         print("  H Получить урон (тест)")
         print("  ESC Выход")
         
