@@ -64,6 +64,7 @@ class Player(Actor):
         self.health_system = HealthSystem(НАЧАЛЬНОЕ_КОЛИЧЕСТВО_СВЕЧЕЙ)
         self.inventory = Inventory()
         self.progression = ProgressionSystem()
+        self.level_up_pending = False  # Ожидает выбора апгрейда        
 
         # Здоровье (свойства для совместимости)
         self.is_invincible = False
@@ -221,18 +222,13 @@ class Player(Actor):
         self.health_system.heal(amount)
         print(f"💚 Исцелено {amount} HP! {self.health_system.debug_info()}")
     
-    def gain_experience(self, amount: int):
-        """Получить опыт
-        Args:
-            amount: Количество опыта
-        """
-        leveled_up = self.progression.add_experience(amount)
-        print(f"⭐ +{amount} опыта! {self.progression.debug_info()}")
-        
-        if leveled_up:
-            # Пока просто выводим сообщение.
-            # Позже здесь сделаем выбор: +Свеча или +Боевой Навык.
-            print("⬆️ Новый уровень!")
+    def gain_experience(self, souls: int):
+        """Получить опыт (Души) - через систему прогрессии"""
+        level_up = self.progression.gain_experience(souls)
+    
+        if level_up:
+           self.level_up_pending = True
+        print(f"🎉 НОВЫЙ УРОВЕНЬ! {self.progression.level}")
 
     def draw(self, surface):
         """Отрисовать персонажа"""

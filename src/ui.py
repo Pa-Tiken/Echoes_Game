@@ -135,7 +135,7 @@ class HUD:
 
         width = 180
         bar_y = 170
-        prog = player.progression.get_progress()
+        prog = player.progression.get_progress_percent()
         pygame.draw.rect(surface, (100, 100, 100), (10, bar_y, width, 10))
         pygame.draw.rect(surface, (50, 220, 120), (10, bar_y, int(width * prog), 10))
         pygame.draw.rect(surface, (40, 40, 40), (10, bar_y, width, 10), 1)

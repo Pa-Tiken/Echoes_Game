@@ -3,6 +3,7 @@ Echoes of the Forgotten - Враги
 7 типов врагов с разными поведениями
 """
 
+
 import pygame
 import random
 from entities import Actor
@@ -32,13 +33,11 @@ class Enemy(Actor):
         self.patrol_right = x + self.patrol_distance
         self.patrol_timer = random.randint(30, 120)
         
-        # Дроп
+        # Дроп (по GDD v7.5)
         self.souls_min = 15
-        self.souls_max = 25
+        self.souls_max = 50
         self.coins_min = 5
-        self.coins_max = 10
-        self.exp_min = 20
-        self.exp_max = 40
+        self.coins_max = 30
         
         # Анимация
         self.animation_frame = 0
@@ -92,10 +91,10 @@ class Enemy(Actor):
             self.is_alive = False
     
     def drop_loot(self):
-        """Дропнуть лут"""
+        """Дропнуть лут - Души по GDD v7.5"""
         souls = random.randint(self.souls_min, self.souls_max)
         coins = random.randint(self.coins_min, self.coins_max)
-        exp = random.randint(10, 20)
+        exp = 0  # Souls используются как опыт напрямую
         return souls, coins, exp
     
     def apply_gravity(self):
@@ -161,7 +160,7 @@ class Enemy(Actor):
 
 
 class SkeletonGuard(Enemy):
-    """Скелет-Страж - медленный враг"""
+    """Скелет-Страж - медленный враг с 15-50 Душ"""
     
     def __init__(self, x, y):
         super().__init__(x, y, "skeleton_guard")
@@ -170,14 +169,16 @@ class SkeletonGuard(Enemy):
         self.damage = 1
         self.speed = 2.0
         self.detection_range = 120
+        
+        # GDD v7.5: SkeletonGuard дропает 15-50 Душ
         self.souls_min = 15
-        self.souls_max = 25
-        self.exp_min = 25
-        self.exp_max = 50
+        self.souls_max = 50
+        self.coins_min = 5
+        self.coins_max = 30
 
 
 class FlyingSpirit(Enemy):
-    """Летающий Дух - быстрый враг"""
+    """Летающий Дух - быстрый враг с 15-50 Душ"""
     
     def __init__(self, x, y):
         super().__init__(x, y, "flying_spirit")
@@ -186,7 +187,44 @@ class FlyingSpirit(Enemy):
         self.damage = 1
         self.speed = 3.5
         self.detection_range = 150
-        self.souls_min = 20
-        self.souls_max = 30
-        self.exp_min = 30
-        self.exp_max = 60
+        
+        # GDD v7.5: FlyingSpirit дропает 15-50 Душ
+        self.souls_min = 15
+        self.souls_max = 50
+        self.coins_min = 5
+        self.coins_max = 30
+
+
+class ShadowBoss(Enemy):
+    """Финальный босс - Король теней с 150-200 Душ"""
+    
+    def __init__(self, x: float, y: float):
+        super().__init__(x, y, "shadow_boss")
+        
+        self.name = "Король теней"
+        self.current_hp = 50
+        self.max_hp = 50
+        self.damage = 3
+        self.speed = 1.5
+        self.attack_range = 80
+        self.attack_cooldown_max = 60
+        
+        # GDD v7.5: Boss дропает 150-200 Душ и 50-100 Медяков
+        self.souls_min = 150
+        self.souls_max = 200
+        self.coins_min = 50
+        self.coins_max = 100
+    
+    def drop_loot(self):
+        """Босс дропает больше лута"""
+        souls = random.randint(self.souls_min, self.souls_max)
+        coins = random.randint(self.coins_min, self.coins_max)
+        exp = 0  # Souls используются как опыт напрямую
+        return souls, coins, exp
+    
+    def take_damage(self, amount: int):
+        """Получить урон"""
+        self.current_hp -= amount
+        if self.current_hp <= 0:
+            self.is_alive = False
+            print(f"💀 {self.name} повержен!")
