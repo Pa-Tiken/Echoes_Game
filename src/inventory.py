@@ -1,0 +1,40 @@
+# src/inventory.py
+from src.settings import *
+
+class Artifact:
+    """Базовый класс для артефактов."""
+    def __init__(self, name, description, buff_type, value):
+        self.name = name
+        self.description = description
+        self.buff_type = buff_type  # Например: 'hp_max', 'damage_up', 'will_speed'
+        self.value = value
+        
+    def get_buff(self):
+        """Возвращает тип и значение бонуса."""
+        return self.buff_type, self.value
+
+class Inventory:
+    """Инвентарь 3x3 для артефактов."""
+    def __init__(self):
+        # Хранилище: список размером 9, инициализированный None
+        self.slots = [None] * INVENTORY_SLOTS
+        
+    def add_artifact(self, artifact):
+        """Добавляет артефакт в первый свободный слот."""
+        for i, slot in enumerate(self.slots):
+            if slot is None:
+                self.slots[i] = artifact
+                print(f"Артефакт '{artifact.name}' добавлен в слот {i}.")
+                return True
+        print("Инвентарь полон!")
+        return False
+        
+    def get_active_buffs(self):
+        """Собирает бонусы от всех экипированных артефактов."""
+        buffs = {}
+        for artifact in self.slots:
+            if artifact:
+                buff_type, value = artifact.get_buff()
+                # Суммируем бонусы (например, два артефакта на урон)
+                buffs[buff_type] = buffs.get(buff_type, 0) + value
+        return buffs
