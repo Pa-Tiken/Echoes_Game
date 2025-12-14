@@ -1,45 +1,19 @@
 # main.py
 import pygame
 import sys
+# Импорты остались без изменений
 from src.settings import *
 from src.player import Player
-from src.ui import UI
+from src.ui import UI 
 from src.debuffs import DebuffManager
-from src.npc import DrainedNPC, Vendor
+from src.npc import ForgottenNPC, Vendor
 from src.progression import ProgressionManager
-from src.item import Item
-from src.camera import CameraGroup # <--- НОВЫЙ ИМПОРТ
-
-class Enemy(pygame.sprite.Sprite):
-    def __init__(self, pos, groups, grant_callback):
-        super().__init__(groups)
-        self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
-        self.image.fill('orange')
-        self.rect = self.image.get_rect(topleft=pos)
-        self.hp = 3
-        self.is_alive = True
-        self.grant_callback = grant_callback
-
-    def take_damage(self, amount):
-        """Принимает урон и проверяет смерть"""
-        if self.is_alive:
-            self.hp -= amount
-            print(f"Враг получил урон. HP: {self.hp}")
-            
-            # Проверяем смерть сразу после вычета HP
-            if self.hp <= 0:
-                self.is_alive = False
-                self.die()
-                
-    def die(self):
-        """Обработка смерти врага (GDD: +Души, +Медяки)"""
-        print("Враг побежден! +10 Душ, +5 Медяков.") 
-        
-        # Начисляем ресурсы игроку через коллбэк
-        if self.grant_callback:
-            self.grant_callback(souls_amount=10, coins_amount=5)
-        
-        self.kill() # Удаляем спрайт из всех групп
+from src.camera import CameraGroup 
+from src.checkpoint import Checkpoint 
+from src.level import Level 
+from src.enemy import Enemy 
+from src.boss import Boss 
+from src.item import Item, Pickup 
 
 class Tile(pygame.sprite.Sprite):
     def __init__(self, pos, size, groups):
@@ -47,158 +21,217 @@ class Tile(pygame.sprite.Sprite):
         self.image = pygame.Surface((size, size))
         self.image.fill(COLOR_GROUND)
         self.rect = self.image.get_rect(topleft=pos)
-        # Уменьшенная область для более мягкой коллизии
-        self.hitbox = self.rect.inflate(-4, -4) 
+        self.hitbox = self.rect.inflate(-4, -4)
 
 class Game:
     def __init__(self):
-        # Инициализация Pygame
         pygame.init()
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         pygame.display.set_caption(TITLE)
         self.clock = pygame.time.Clock()
 
-        # Группы спрайтов
-        self.all_sprites = CameraGroup() # <--- CameraGroup
+        self.all_sprites = CameraGroup() 
         self.obstacles = pygame.sprite.Group()
         self.attack_sprites = pygame.sprite.Group() 
         self.enemies = pygame.sprite.Group()
-
-        # Инициализация систем
+        self.bosses = pygame.sprite.Group() 
+        self.checkpoints = pygame.sprite.Group()
+        self.pickups = pygame.sprite.Group() 
+        
         self.debuff_manager = DebuffManager()
-        self.ui = UI(self.screen)
+        self.ui = UI(self.screen) 
+        
+        self.game_paused = False
+        self.game_over = False 
+        
+        self.player = None 
         self.progression_manager = None 
 
-        # Запуск уровня
-        self.setup_world()
+        self.current_level_obj = Level(self, 'hall_hub') 
 
-    def setup_world(self):
-        """Инициализация игрового мира (увеличенный размер для камеры)"""
-        
-        # 1. Генерация пола на всю ширину мира
-        ground_y = WORLD_HEIGHT - TILE_SIZE 
-        for x in range(0, WORLD_WIDTH, TILE_SIZE):
-            Tile((x, ground_y), TILE_SIZE, [self.all_sprites, self.obstacles])
+    def create_tile(self, pos):
+        Tile(pos, TILE_SIZE, [self.all_sprites, self.obstacles])
 
-        # 2. Дополнительные платформы
-        # Увеличиваем платформы и добавляем их в дальние точки мира
-        Tile((400, ground_y - 150), TILE_SIZE * 5, [self.all_sprites, self.obstacles]) 
-        Tile((1800, ground_y - 200), TILE_SIZE * 3, [self.all_sprites, self.obstacles]) 
-
-        # 3. Спавн игрока
-        self.player = Player(
-            pos=(SCREEN_WIDTH // 4, ground_y - 100), 
-            groups=[self.all_sprites], # Камера-группа
+    def create_enemy(self, pos):
+        enemy = Enemy(
+            pos=pos, 
+            groups=[self.all_sprites, self.enemies], 
             obstacle_sprites=self.obstacles, 
-            all_sprites_ref=self.all_sprites, # Передача ссылки на Камеру
+            grant_callback=self.grant_resources # Передаем ссылку на метод
+        )
+        if self.player:
+            enemy.import_player(self.player)
+
+    def create_boss(self, pos, boss_type='warrior'):
+        boss = Boss(
+            pos=pos, 
+            groups=[self.all_sprites, self.enemies, self.bosses], 
+            obstacle_sprites=self.obstacles, 
+            grant_callback=self.grant_resources, # Передаем ссылку на метод
+            pickups_group=self.pickups,
+            boss_type=boss_type
+        )
+        if self.player:
+            boss.import_player(self.player)
+
+    def create_player(self, pos):
+        self.player = Player(
+            pos=pos, 
+            groups=[self.all_sprites], 
+            obstacle_sprites=self.obstacles, 
+            all_sprites_ref=self.all_sprites, 
             attack_sprites_ref=self.attack_sprites, 
             debuff_manager_ref=self.debuff_manager
         )
+        if self.progression_manager is None:
+            self.progression_manager = ProgressionManager(self.player)
+            self.player.souls = 150 
+            self.player.coins = 100
+        else:
+            self.progression_manager.player = self.player
+
+        for enemy in self.enemies:
+            enemy.import_player(self.player)
+
+    def change_level(self, target_level_name):
+        print(f"--- ЗАГРУЗКА УРОВНЯ: {target_level_name} ---")
+        saved_souls = self.player.souls
+        saved_coins = self.player.coins
+        saved_candles = self.player.current_hp
+        saved_abilities = self.player.abilities
         
-        # 4. Инициализация Прогрессии
-        self.progression_manager = ProgressionManager(self.player)
-
-        # СТАРТОВЫЕ РЕСУРСЫ ДЛЯ ТЕСТА
-        self.player.souls = 150 
-        self.player.coins = 100
+        self.current_level_obj = Level(self, target_level_name)
         
-        # 5. Спавн NPC
-        DrainedNPC((200, ground_y - 64), [self.all_sprites], self.debuff_manager)
-        Vendor(
-            pos=(700, ground_y - 64), 
-            groups=[self.all_sprites], 
-            progression_manager_ref=self.progression_manager, 
-            player_ref=self.player
-        )
-        # Дополнительный NPC далеко
-        DrainedNPC((1500, ground_y - 64), [self.all_sprites], self.debuff_manager)
+        self.player.souls = saved_souls
+        self.player.coins = saved_coins
+        self.player.current_hp = saved_candles
+        self.player.abilities = saved_abilities
+        self.progression_manager.player = self.player
 
-        # 6. Спавн врага (отправляем его далеко, чтобы проверить скроллинг)
-        Enemy((2000, ground_y - TILE_SIZE), [self.all_sprites, self.enemies], self.grant_resources)
+    def respawn_player(self):
+        print("--- ВОЗРОЖДЕНИЕ ---")
+        self.game_over = False
+        current_lvl_name = self.current_level_obj.level_name
+        self.change_level(current_lvl_name) 
+        
+        self.player.current_hp = self.player.max_hp
+        print("Игрок возродился.")
 
+    def save_game(self):
+        if self.player:
+            data = self.player.get_save_data()
+            try:
+                with open('save_file.json', 'w') as f:
+                    json.dump(data, f)
+                print("Игра сохранена!")
+            except Exception as e:
+                print(f"Ошибка сохранения: {e}")
+
+    # --- ИСПРАВЛЕНИЕ ЗДЕСЬ ---
+    # Переименовали аргументы в souls_amount и coins_amount, 
+    # чтобы они совпадали с вызовом из boss.py и enemy.py
     def grant_resources(self, souls_amount, coins_amount):
-        """Начисляет ресурсы игроку."""
         if self.player:
             self.player.souls += souls_amount
             self.player.coins += coins_amount
-            print(f"Получено: +{souls_amount} Душ, +{coins_amount} Медяков. (Всего: {self.player.souls} Д / {self.player.coins} М)")
+            print(f"Получено: {souls_amount} душ, {coins_amount} монет.")
+    # -------------------------
 
     def run(self):
-        """Главный игровой цикл"""
         self.time_elapsed = 0
-        
         while True:
-            # 1. Delta Time
             dt = self.clock.tick(FPS) / 1000 
-            self.time_elapsed += dt
+            if not self.game_paused and not self.game_over: 
+                self.time_elapsed += dt
 
-            # 2. Обработка событий
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     pygame.quit()
                     sys.exit()
 
-                # Управление меню Торговца
+                if self.game_over:
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+                        self.respawn_player()
+                    continue
+
                 if event.type == pygame.KEYDOWN:
+                    if not self.game_paused and event.key == pygame.K_SPACE:
+                        if self.player:
+                            self.player.perform_jump()
+
+                    if event.key == pygame.K_TAB or event.key == pygame.K_i:
+                        self.game_paused = not self.game_paused
+                        
+                    if not self.game_paused:
+                        if event.key == pygame.K_e:
+                            self.player.check_interaction()
+                            hit_checkpoint = pygame.sprite.spritecollideany(self.player, self.checkpoints)
+                            if hit_checkpoint:
+                                hit_checkpoint.activate()
+                                self.player.current_hp = self.player.max_hp 
+                                print("Здоровье восстановлено.")
+                                self.save_game() 
+
+                        for sprite in self.all_sprites:
+                            if isinstance(sprite, Vendor) and sprite.is_interacting:
+                                if event.key == pygame.K_1:
+                                    self.progression_manager.upgrade_damage()
+                                    sprite.start_interaction() 
+                                elif event.key == pygame.K_2:
+                                    self.progression_manager.upgrade_hp()
+                                    sprite.start_interaction()
+                                elif event.key == pygame.K_3: sprite.buy_item(3) 
+                                elif event.key == pygame.K_4: sprite.buy_item(4)
+                                elif event.key == pygame.K_5: sprite.buy_item(5) 
+                                elif event.key == pygame.K_9: sprite.end_interaction()
+
+            if not self.game_paused and not self.game_over:
+                self.screen.fill(COLOR_BG)
+                self.current_level_obj.run()
+                self.all_sprites.update(dt) 
+                
+                if self.player and self.player.current_hp <= 0:
+                    self.game_over = True
+
+                hit_pickups = pygame.sprite.spritecollide(self.player, self.pickups, True) 
+                for pickup in hit_pickups:
+                    if pickup.item_type == 'ability':
+                        ability_name = pickup.item_data.effect.split(':')[1]
+                        if ability_name in self.player.abilities:
+                            self.player.abilities[ability_name] = True
+                            print(f"!!! ПОЛУЧЕНА СПОСОБНОСТЬ: {ability_name} !!!")
+                    else:
+                        self.player.inventory.add_item(pickup.item_data)
+                        print(f"Подобрано: {pickup.item_data.name}")
+                
+                if self.time_elapsed > 5.0 and self.time_elapsed < 5.1:
                     for sprite in self.all_sprites:
-                        if isinstance(sprite, Vendor) and sprite.is_interacting:
-                            if event.key == pygame.K_1:
-                                self.progression_manager.upgrade_damage()
-                                sprite.start_interaction() 
-                            elif event.key == pygame.K_2:
-                                self.progression_manager.upgrade_hp()
-                                sprite.start_interaction()
-                            elif event.key == pygame.K_3:
-                                sprite.buy_item(3) 
-                            elif event.key == pygame.K_4:
-                                sprite.buy_item(4)
-                            elif event.key == pygame.K_9:
-                                sprite.end_interaction()
-
-            # --- ТЕСТ МЕХАНИКИ ИГНОРИРОВАНИЯ ---
-            # Срабатывает 1 раз, чтобы применить дебаф Apathy
-            if self.time_elapsed > 5.0 and self.time_elapsed < 5.1:
-                for sprite in self.all_sprites:
-                    if isinstance(sprite, DrainedNPC) and not sprite.is_ignored:
-                        # Проверяем, что игрок не слишком далеко (для более реалистичного теста)
-                        distance = abs(self.player.rect.centerx - sprite.rect.centerx)
-                        if distance < SCREEN_WIDTH // 2: 
+                        if isinstance(sprite, ForgottenNPC) and sprite.rect.centerx == 1500 and not sprite.is_ignored:
                             sprite.ignore() 
-                            
-            # 3. Обновление
-            self.screen.fill(COLOR_BG)
-            self.all_sprites.update(dt) # Обновляем позицию игрока и таймеры
-
-            # 4. Коллизии и Боевка
+                                
+                for attack in self.attack_sprites:
+                    hit_enemies = pygame.sprite.spritecollide(attack, self.enemies, False)
+                    for enemy in hit_enemies:
+                        enemy.take_damage(attack.damage) 
+                        attack.kill() 
             
-            # 4A. Враг бьет Игрока
-            if pygame.sprite.spritecollide(self.player, self.enemies, False):
-                self.player.get_damage()
-            
-            # 4B. Игрок бьет Врага
-            for attack in self.attack_sprites:
-                hit_enemies = pygame.sprite.spritecollide(attack, self.enemies, False)
-                for enemy in hit_enemies:
-                    enemy.take_damage(attack.damage) 
-                    attack.kill() 
+            if self.player:            
+                if not self.game_over:
+                    self.all_sprites.custom_draw(self.player) 
+                    self.ui.display(self.player) 
                     
-            # 5. Отрисовка
-            # Используем кастомный метод камеры для сдвига всех объектов
-            self.all_sprites.custom_draw(self.player) # <--- ГЛАВНОЕ ИЗМЕНЕНИЕ
+                    if self.bosses:
+                        for boss in self.bosses:
+                            if isinstance(boss, Boss) and boss.is_alive and boss.state != 'patrol':
+                                self.ui.show_boss_health(boss)
+                                break
+                
+                if self.game_paused:
+                    self.ui.display_inventory(self.player)
 
-            # 6. Отрисовка UI поверх всех игровых объектов
-            self.ui.display(self.player) 
-
-            # Отладочная информация
-            current_modifier = self.player.get_speed_modifier()
-            current_speed = self.player.base_speed * current_modifier
+                if self.game_over:
+                    self.ui.display_game_over()
             
-            debug_text = f"Скорость: {current_speed:.0f} | Души: {self.player.souls} | Коины: {self.player.coins}"
-            font = pygame.font.Font(None, 24)
-            text_surface = font.render(debug_text, True, (255, 255, 255))
-            self.screen.blit(text_surface, (SCREEN_WIDTH - 300, 10))
-            
-            pygame.display.set_caption(f"{TITLE} | FPS: {int(self.clock.get_fps())}")
             pygame.display.update()
 
 if __name__ == '__main__':

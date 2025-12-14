@@ -5,122 +5,150 @@ from src.settings import *
 class UI:
     def __init__(self, surface):
         self.display_surface = surface
+        self.font = pygame.font.Font(UI_FONT, UI_FONT_SIZE)
+        self.small_font = pygame.font.Font(UI_FONT, 18)
+        self.large_font = pygame.font.Font(UI_FONT, 60)
+
+        # --- ГРАФИКА СВЕЧЕЙ (3 стадии) ---
+        # 1. Полная (2 хита)
+        self.candle_full = pygame.Surface((32, 32))
+        self.candle_full.fill(UI_CANDLE_FULL)
         
-        # Настройки UI
-        self.candle_size = 20
-        self.candle_spacing = 10
-        self.padding_x = 20
-        self.padding_y = 20
+        # 2. Тусклая (1 хит)
+        self.candle_dim = pygame.Surface((32, 32))
+        self.candle_dim.fill(UI_CANDLE_DIM)
+        # Рисуем "фитиль" чтобы отличить визуально
+        pygame.draw.rect(self.candle_dim, 'black', (12, 12, 8, 8)) 
+
+        # 3. Погасшая (0 хитов)
+        self.candle_empty = pygame.Surface((32, 32))
+        self.candle_empty.fill(UI_CANDLE_EMPTY)
         
-        # Цвета для UI
-        self.color_full = (255, 255, 0)      # Желтый (Full Candle)
-        self.color_empty = (50, 50, 50)      # Серый (Extinguished Candle)
+        # Воля
+        self.will_full = pygame.Surface((16, 16))
+        self.will_full.fill(UI_WILL_FULL)
+        self.will_empty = pygame.Surface((16, 16))
+        self.will_empty.fill(UI_WILL_EMPTY)
 
-        # Шрифты (используем системный для прототипа)
-        pygame.font.init()
-        self.font = pygame.font.Font(None, 24) 
-
-    def draw_candles(self, player):
-        """Отрисовка Свечей Памяти (HP)"""
-        
-        # Рисуем все слоты для свечей
-        for i in range(player.max_candles):
-            x = self.padding_x + i * (self.candle_size + self.candle_spacing)
-            y = self.padding_y
-            
-            # Определяем цвет
-            color = self.color_empty
-            if i < player.candles:
-                color = self.color_full
-                
-            pygame.draw.circle(self.display_surface, color, (x, y), self.candle_size // 2)
-
-    def draw_willpower(self, player):
-        """Отрисовка шкалы Воли (Willpower)"""
-        
-        bar_width = 100
-        bar_height = 10
-        bar_x = self.padding_x
-        # Размещаем под свечами
-        bar_y = self.padding_y + self.candle_size + 10 
-        
-        # 1. Фон шкалы (серый)
-        pygame.draw.rect(self.display_surface, self.color_empty, (bar_x, bar_y, bar_width, bar_height))
-        
-        # 2. Прогресс накопления (голубой/циан)
-        progress_ratio = player.will_timer / WILL_ACCUMULATION_TIME
-        current_width = bar_width * progress_ratio
-        
-        pygame.draw.rect(self.display_surface, (0, 255, 255), (bar_x, bar_y, current_width, bar_height)) 
-
-        # 3. Количество зарядов
-        charge_text = self.font.render(f"Will: {player.will_charges}/{player.will_max_charges}", True, (255, 255, 255))
-        self.display_surface.blit(charge_text, (bar_x + bar_width + 10, bar_y - 5))
-
-    def draw_inventory(self, player):
-        """Отрисовка сетки инвентаря 3x3"""
-        
-        slot_size = 40
-        slot_spacing = 5
-        # Размещаем инвентарь справа
-        start_x = SCREEN_WIDTH - (INVENTORY_COLS * (slot_size + slot_spacing) + self.padding_x)
-        start_y = self.padding_y
-
-        for i in range(INVENTORY_SLOTS):
-            row = i // INVENTORY_COLS
-            col = i % INVENTORY_COLS
-            
-            x = start_x + col * (slot_size + slot_spacing)
-            y = start_y + row * (slot_size + slot_spacing)
-            
-            # Рисуем пустой слот (рамку)
-            slot_rect = pygame.Rect(x, y, slot_size, slot_size)
-            pygame.draw.rect(self.display_surface, (100, 100, 100), slot_rect, 1) # Серый контур
-            
-            # Если слот занят, рисуем артефакт (заглушка)
-            artifact = player.inventory.slots[i]
-            if artifact:
-                # Временно: рисуем квадрат с первой буквой названия
-                pygame.draw.rect(self.display_surface, (50, 50, 150), slot_rect.inflate(-4, -4)) # Синий фон
-                
-                # Текст (первая буква)
-                text_surface = self.font.render(artifact.name[0], True, (255, 255, 255))
-                text_rect = text_surface.get_rect(center=slot_rect.center)
-                self.display_surface.blit(text_surface, text_rect)
-
-    def draw_text(self, text, pos, color=(255, 255, 255)):
-        """Вспомогательный метод для отрисовки текста."""
-        text_surface = self.font.render(text, True, color)
-        self.display_surface.blit(text_surface, pos)
-
-    def draw_progression_stats(self, player):
-        """Отрисовка валюты и уровней прогрессии."""
-        
-        start_x = self.padding_x
-        # Размещаем ниже свечей (Candles) и Воли (Willpower)
-        start_y = self.padding_y + 100 
-        line_height = 20
-
-        # 1. Души (Souls)
-        souls_text = f"Души: {player.souls}"
-        self.draw_text(souls_text, (start_x, start_y))
-        
-        # 2. Медяки (Coins)
-        coins_text = f"Медяки: {player.coins}"
-        self.draw_text(coins_text, (start_x, start_y + line_height))
-
-        # 3. Уровень Урона
-        damage_text = f"Урон: Ур. {player.damage_level}"
-        # Выделим уровни цветом для лучшей читаемости
-        self.draw_text(damage_text, (start_x, start_y + line_height * 2), color=(255, 100, 100)) 
-
-        # 4. Уровень HP
-        hp_text = f"HP: Ур. {player.hp_level}"
-        self.draw_text(hp_text, (start_x, start_y + line_height * 3), color=(100, 255, 100))
+    def display_bar(self, current, max_amount, bg_rect, color):
+        pygame.draw.rect(self.display_surface, UI_BG_COLOR, bg_rect)
+        ratio = current / max_amount
+        current_width = bg_rect.width * ratio
+        current_rect = bg_rect.copy()
+        current_rect.width = current_width
+        pygame.draw.rect(self.display_surface, color, current_rect)
+        pygame.draw.rect(self.display_surface, UI_BORDER_COLOR, bg_rect, 3)
 
     def display(self, player):
-        """Отрисовка всего HUD"""
-        self.draw_candles(player)
-        self.draw_willpower(player)
-        self.draw_inventory(player)
-        self.draw_progression_stats(player)
+        # 1. СВЕЧИ
+        # Цикл по количеству свечей (контейнеров)
+        for i in range(player.candle_amount):
+            x = 20 + i * 40
+            y = 20
+            
+            # Логика:
+            # i=0 (1-я свеча): отвечает за HP 1 и 2
+            # i=1 (2-я свеча): отвечает за HP 3 и 4
+            # i=2 (3-я свеча): отвечает за HP 5 и 6
+            
+            hits_needed_full = (i + 1) * 2
+            hits_needed_dim = (i + 1) * 2 - 1
+            
+            if player.current_hp >= hits_needed_full:
+                self.display_surface.blit(self.candle_full, (x, y))
+            elif player.current_hp == hits_needed_dim:
+                self.display_surface.blit(self.candle_dim, (x, y))
+            else:
+                self.display_surface.blit(self.candle_empty, (x, y))
+                
+        # 2. ВОЛЯ
+        for i in range(player.will_max_charges):
+            x = 20 + i * 20
+            y = 60
+            if i < player.will_charges:
+                self.display_surface.blit(self.will_full, (x, y))
+            else:
+                self.display_surface.blit(self.will_empty, (x, y))
+
+        # 3. Ресурсы
+        souls_surf = self.small_font.render(f"Souls: {player.souls}", True, UI_TEXT_COLOR)
+        souls_rect = souls_surf.get_rect(topright=(SCREEN_WIDTH - 20, 20))
+        pygame.draw.rect(self.display_surface, UI_BG_COLOR, souls_rect.inflate(10, 10))
+        self.display_surface.blit(souls_surf, souls_rect)
+
+        coins_surf = self.small_font.render(f"Coins: {player.coins}", True, UI_TEXT_COLOR)
+        coins_rect = coins_surf.get_rect(topright=(SCREEN_WIDTH - 20, 50))
+        pygame.draw.rect(self.display_surface, UI_BG_COLOR, coins_rect.inflate(10, 10))
+        self.display_surface.blit(coins_surf, coins_rect)
+
+        # 4. Дебафы
+        y_offset = 100
+        active_debuffs = player.debuff_manager.active_debuffs
+        for debuff_name, debuff in active_debuffs.items():
+            debuff_surf = self.small_font.render(f"{debuff.name}: {int(debuff.duration)}s", True, 'red')
+            self.display_surface.blit(debuff_surf, (20, y_offset))
+            y_offset += 25
+
+    def display_inventory(self, player):
+        overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        overlay.fill('black')
+        overlay.set_alpha(200)
+        self.display_surface.blit(overlay, (0,0))
+        
+        title_surf = self.font.render("ИНВЕНТАРЬ", True, UI_TEXT_COLOR)
+        title_rect = title_surf.get_rect(center=(SCREEN_WIDTH // 2, 50))
+        self.display_surface.blit(title_surf, title_rect)
+        
+        y = 100
+        for item in player.inventory.items:
+            item_surf = self.small_font.render(f"- {item.name}: {item.description}", True, 'white')
+            self.display_surface.blit(item_surf, (100, y))
+            y += 30
+
+        y += 20
+        art_title = self.font.render("АРТЕФАКТЫ:", True, 'gold')
+        self.display_surface.blit(art_title, (100, y))
+        y += 40
+        
+        for i, slot in enumerate(player.inventory.slots):
+            slot_text = "Пусто"
+            if slot: slot_text = f"{slot.name} ({slot.description})"
+            slot_surf = self.small_font.render(f"Слот {i+1}: {slot_text}", True, 'white')
+            self.display_surface.blit(slot_surf, (120, y))
+            y += 30
+
+    def show_boss_health(self, boss):
+        if boss and boss.is_alive:
+            bar_width = 600
+            bar_height = 20
+            x = (SCREEN_WIDTH // 2) - (bar_width // 2)
+            y = SCREEN_HEIGHT - 50
+            
+            bg_rect = pygame.Rect(x, y, bar_width, bar_height)
+            pygame.draw.rect(self.display_surface, '#111111', bg_rect)
+            
+            ratio = boss.hp / boss.max_hp
+            curr_width = bar_width * ratio
+            curr_rect = pygame.Rect(x, y, curr_width, bar_height)
+            
+            color = 'red' if boss.phase == 2 else '#800080' 
+            pygame.draw.rect(self.display_surface, color, curr_rect)
+            pygame.draw.rect(self.display_surface, UI_BORDER_COLOR, bg_rect, 3)
+            
+            name_surf = self.small_font.render(boss.name, True, UI_TEXT_COLOR)
+            name_rect = name_surf.get_rect(midbottom=(bg_rect.centerx, bg_rect.top - 5))
+            self.display_surface.blit(name_surf, name_rect)
+
+    def display_game_over(self):
+        overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        overlay.fill('black')
+        overlay.set_alpha(180) 
+        self.display_surface.blit(overlay, (0,0))
+        
+        title_surf = self.large_font.render("ЗАБВЕНИЕ", True, 'red')
+        title_rect = title_surf.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 50))
+        self.display_surface.blit(title_surf, title_rect)
+        
+        hint_surf = self.font.render("Нажмите R для возрождения", True, 'white')
+        hint_rect = hint_surf.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 20))
+        self.display_surface.blit(hint_surf, hint_rect)

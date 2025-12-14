@@ -3,11 +3,13 @@ from src.settings import *
 
 class Artifact:
     """Базовый класс для артефактов."""
-    def __init__(self, name, description, buff_type, value):
+    # ДОБАВЛЕН АРГУМЕНТ cost (цена)
+    def __init__(self, name, description, buff_type, value, cost):
         self.name = name
         self.description = description
-        self.buff_type = buff_type  # Например: 'hp_max', 'damage_up', 'will_speed'
+        self.buff_type = buff_type  # Например: 'hp_max', 'damage_up', 'speed_up'
         self.value = value
+        self.cost = cost # <-- ИСПРАВЛЕНИЕ: Теперь у артефакта есть цена
         
     def get_buff(self):
         """Возвращает тип и значение бонуса."""
@@ -16,7 +18,7 @@ class Artifact:
 class Inventory:
     """Инвентарь 3x3 для артефактов."""
     def __init__(self):
-        # Хранилище: список размером 9, инициализированный None
+        # Хранилище: список размером 9 (INVENTORY_SLOTS), инициализированный None
         self.slots = [None] * INVENTORY_SLOTS
         self.items = []
 
