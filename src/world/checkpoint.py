@@ -1,6 +1,6 @@
 # src/checkpoint.py
 import pygame
-from src.settings import *
+from src.core.settings import *
 
 class Checkpoint(pygame.sprite.Sprite):
     def __init__(self, pos, groups):

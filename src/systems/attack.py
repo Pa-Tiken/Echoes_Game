@@ -1,6 +1,6 @@
 # src/attack.py
 import pygame
-from src.settings import *
+from src.core.settings import *
 
 class Attack(pygame.sprite.Sprite):
     def __init__(self, player_rect, direction, groups, damage):

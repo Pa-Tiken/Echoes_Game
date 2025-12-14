@@ -1,7 +1,7 @@
 # src/item.py
 import pygame
 import math # <--- ОБЯЗАТЕЛЬНО ИСПОЛЬЗУЕМ MATH
-from src.settings import TILE_SIZE
+from src.core.settings import TILE_SIZE
 
 class Item:
     def __init__(self, name, description, cost, effect):

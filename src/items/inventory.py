@@ -1,5 +1,5 @@
 # src/inventory.py
-from src.settings import *
+from src.core.settings import *
 
 class Artifact:
     """Базовый класс для артефактов."""

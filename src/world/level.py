@@ -1,13 +1,14 @@
 # src/level.py
 import pygame
-from src.settings import *
-from src.maps import LEVELS
-from src.player import Player
-from src.npc import Vendor, ForgottenNPC 
-from src.checkpoint import Checkpoint
-from src.item import Item, Pickup 
-from src.enemy import Enemy 
-from src.boss import Boss 
+from src.core.settings import *
+from src.world.maps import LEVELS
+from src.entities.player import Player
+from src.entities.npc import Vendor, ForgottenNPC 
+from src.world.checkpoint import Checkpoint
+from src.items.item import Item, Pickup 
+from src.entities.enemy import Enemy, FlyingEnemy 
+from src.entities.boss import Boss 
+from src.world.traps import Trap 
 
 class Transition(pygame.sprite.Sprite):
     def __init__(self, pos, size, target_level, groups):
@@ -30,6 +31,7 @@ class Level:
         self.game.bosses.empty()
         self.game.checkpoints.empty()
         self.game.pickups.empty()
+        self.game.traps.empty() # Не забываем чистить ловушки
         self.transitions = pygame.sprite.Group() 
 
         self.create_map()
@@ -63,18 +65,31 @@ class Level:
                         
                 elif cell == 'E':
                     self.game.create_enemy((x, y))
+                elif cell == 'F': 
+                    enemy = FlyingEnemy((x, y), [self.game.all_sprites, self.game.enemies], self.game.obstacles, self.game.grant_resources)
+                    if self.game.player: enemy.import_player(self.game.player)
                 
-                # --- ЛОГИКА БОССОВ ---
+                elif cell == 'S': 
+                    Trap((x, y), [self.game.all_sprites, self.game.traps], 'spikes')
+
+                # --- ФИНАЛЬНЫЙ ПРЕДМЕТ ---
+                elif cell == 'V':
+                    # Создаем особый предмет с эффектом WIN_GAME
+                    win_item = Item("Сердце Забытого", "Конец Демо-версии", 0, "WIN_GAME")
+                    # Используем Pickup но визуально можно сделать его другим цветом потом
+                    Pickup((x + TILE_SIZE//2, y + TILE_SIZE//2), 
+                           [self.game.all_sprites, self.game.pickups], 
+                           win_item, item_type='victory') # Тип victory
+
                 elif cell == 'B':
                     if self.level_name == 'boss_arena_1':
-                        # Создаем Воина (type='warrior')
                         self.game.create_boss((x, y), 'warrior')
                     elif self.level_name == 'level_1':
                         Transition((x, y), TILE_SIZE, 'boss_arena_1', [self.game.all_sprites, self.transitions])
-                    elif self.level_name == 'level_2': # Дверь в конце уровня 2
+                    elif self.level_name == 'level_2': 
                         Transition((x, y), TILE_SIZE, 'boss_arena_2', [self.game.all_sprites, self.transitions])
 
-                elif cell == 'K': # K = Keeper (Хранитель)
+                elif cell == 'K': 
                     if self.level_name == 'boss_arena_2':
                         self.game.create_boss((x, y), 'keeper')
 
@@ -83,26 +98,20 @@ class Level:
                 elif cell == 'T':
                     Vendor((x, y + TILE_SIZE - 64), [self.game.all_sprites], self.game.progression_manager, self.game.player)
                 elif cell == 'M': 
-                    ForgottenNPC(
-                        pos=(x, y + TILE_SIZE - 64), 
-                        groups=[self.game.all_sprites], 
-                        debuff_manager_ref=self.game.debuff_manager,
-                        name="Музыкант",          
-                        quest_item_name="Забытая Мелодия" 
-                    )
+                    ForgottenNPC((x, y + TILE_SIZE - 64), [self.game.all_sprites], self.game.debuff_manager, "Музыкант", "Забытая Мелодия")
                 elif cell == 'I': 
                     quest_item = Item("Забытая Мелодия", "Старый лист с нотами", 0, "Quest")
-                    Pickup((x + TILE_SIZE//2, y + TILE_SIZE//2), 
-                           [self.game.all_sprites, self.game.pickups], 
-                           quest_item)
+                    Pickup((x + TILE_SIZE//2, y + TILE_SIZE//2), [self.game.all_sprites, self.game.pickups], quest_item)
 
-                # --- ДВЕРИ ---
+                # --- ПЕРЕХОДЫ ---
                 elif cell == '1':
-                    target = 'level_1'
-                    Transition((x, y), TILE_SIZE, target, [self.game.all_sprites, self.transitions])
+                    Transition((x, y), TILE_SIZE, 'level_1', [self.game.all_sprites, self.transitions])
                 elif cell == '2':
-                    target = 'level_2'
+                    # Из финала можно вернуться в level_2, если упал
+                    target = 'level_2' if self.level_name == 'victory_chamber' else 'level_2'
                     Transition((x, y), TILE_SIZE, target, [self.game.all_sprites, self.transitions])
+                elif cell == '3': # Переход в финал
+                    Transition((x, y), TILE_SIZE, 'victory_chamber', [self.game.all_sprites, self.transitions])
                 elif cell == 'H':
                     Transition((x, y), TILE_SIZE, 'hall_hub', [self.game.all_sprites, self.transitions])
 

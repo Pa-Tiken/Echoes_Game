@@ -1,6 +1,6 @@
 # src/camera.py
 import pygame
-from src.settings import *
+from src.core.settings import *
 
 class CameraGroup(pygame.sprite.Group):
 

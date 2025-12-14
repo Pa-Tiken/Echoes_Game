@@ -1,13 +1,14 @@
 # src/boss.py
 import pygame
-from src.settings import *
-from src.enemy import Enemy
-from src.item import Item, Pickup 
+from src.core.settings import *
+from src.entities.enemy import Enemy
+from src.items.item import Item, Pickup 
 
 class Boss(Enemy):
-    def __init__(self, pos, groups, obstacle_sprites, grant_callback, pickups_group, boss_type="warrior"):
+    def __init__(self, pos, groups, obstacle_sprites, grant_callback, pickups_group, boss_type="warrior", audio_manager=None):
         super().__init__(pos, groups, obstacle_sprites, grant_callback)
         
+        self.audio_manager = audio_manager
         self.boss_type = boss_type
         self.pickups_group = pickups_group 
         self.rect = self.image.get_rect(topleft=pos)
@@ -52,6 +53,10 @@ class Boss(Enemy):
         if self.is_alive:
             super().take_damage(amount)
             self.check_phase()
+
+            # ЗВУК ПОПАДАНИЯ ПО ВРАГУ
+            if self.audio_manager:
+                self.audio_manager.play_sfx('enemy_hit')
 
     def die(self):
         print(f"БОСС {self.name} ПОВЕРЖЕН!")

@@ -1,10 +1,11 @@
 # src/enemy.py
 import pygame
-from src.settings import *
+from src.core.settings import *
 
 class Enemy(pygame.sprite.Sprite):
-    def __init__(self, pos, groups, obstacle_sprites, grant_callback):
+    def __init__(self, pos, groups, obstacle_sprites, grant_callback, audio_manager=None):
         super().__init__(groups)
+        self.audio_manager = audio_manager
         self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
         self.image.fill('orange')
         self.rect = self.image.get_rect(topleft=pos)
@@ -54,12 +55,9 @@ class Enemy(pygame.sprite.Sprite):
         return (0, pygame.math.Vector2())
 
     def get_status(self):
-        """Определяет поведение."""
         if self.player_ref:
             distance, _ = self.get_player_distance_direction()
             
-            # ИСПРАВЛЕНИЕ: Мы переходим в состояние 'attack' (стойка),
-            # если мы просто БЛИЗКО, независимо от кулдауна.
             if distance < self.attack_radius:
                 self.state = 'attack'
             elif distance < self.notice_radius:
@@ -68,41 +66,28 @@ class Enemy(pygame.sprite.Sprite):
                 self.state = 'patrol'
 
     def cooldowns(self, dt):
-        """Обработка таймеров перезарядки."""
         if not self.can_attack:
             self.attack_timer += dt
             if self.attack_timer >= self.attack_cooldown:
                 self.can_attack = True
                 self.attack_timer = 0.0
-                self.image.fill('orange') # Возврат цвета
+                self.image.fill('orange') 
 
     def perform_attack(self):
-        """Логика нанесения удара."""
-        # Визуальный сигнал
         self.image.fill('red')
-        print("Враг атакует!")
-        
-        # Проверка попадания
         dist, _ = self.get_player_distance_direction()
         if dist < self.attack_radius + 10: 
             self.player_ref.get_damage()
-        
-        self.can_attack = False # Уходим в перезарядку
+        self.can_attack = False 
 
     def actions(self, dt):
-        """Выполнение действий."""
         if self.state == 'attack':
-            # ИСПРАВЛЕНИЕ: В состоянии атаки мы ВСЕГДА стоим
             self.direction.x = 0 
-            
-            # И только если таймер позволяет — бьем
             if self.can_attack:
                 self.perform_attack()
-            
         elif self.state == 'chase':
             _, direction_vec = self.get_player_distance_direction()
             self.direction.x = direction_vec.x 
-            
         else: # patrol
             self.patrol_timer += dt
             if self.patrol_timer > 2.0:
@@ -130,13 +115,18 @@ class Enemy(pygame.sprite.Sprite):
     def take_damage(self, amount):
         if self.is_alive:
             self.hp -= amount
-            self.image.fill('white') 
+            self.image.fill('white')
+
+            # ЗВУК ПОПАДАНИЯ ПО ВРАГУ
+            if self.audio_manager:
+                self.audio_manager.play_sfx('enemy_hit')
+                
             print(f"Враг получил урон! HP: {self.hp}")
             if self.hp <= 0:
                 self.die()
 
     def die(self):
-        print("Скелет-Страж повержен!") 
+        print("Враг повержен!") 
         if self.grant_callback:
             self.grant_callback(souls_amount=25, coins_amount=10)
         self.kill()
@@ -147,7 +137,44 @@ class Enemy(pygame.sprite.Sprite):
         self.actions(dt)
         self.apply_gravity()
         self.move(dt)
-        
-        # Возврат цвета
         if self.can_attack and self.image.get_at((0,0)) == (255, 255, 255, 255):
              self.image.fill('orange')
+
+# --- НОВЫЙ КЛАСС ---
+class FlyingEnemy(Enemy):
+    def __init__(self, pos, groups, obstacle_sprites, grant_callback):
+        super().__init__(pos, groups, obstacle_sprites, grant_callback)
+        self.image = pygame.Surface((40, 40))
+        self.image.fill('cyan') # Голубой призрак
+        self.rect = self.image.get_rect(topleft=pos)
+        self.speed = 100 # Быстрее
+        self.notice_radius = 500
+        self.hp = 1 # Хрупкий
+
+    def apply_gravity(self):
+        # Летающие враги игнорируют гравитацию
+        pass 
+
+    def move(self, dt):
+        # Движение по вектору (X и Y)
+        self.rect.center += self.direction * self.speed * dt
+        # Проверка коллизий (опционально, призраки могут проходить сквозь стены, но лучше оставить коллизию)
+        # Для простоты пока оставим прохождение сквозь стены или добавим простую проверку
+        pass
+
+    def actions(self, dt):
+        if self.state == 'chase' or self.state == 'attack':
+            _, direction_vec = self.get_player_distance_direction()
+            self.direction = direction_vec # Летим прямо к игроку
+            
+            if self.state == 'attack' and self.can_attack:
+                self.perform_attack()
+        else:
+            # Патруль - просто висит на месте или леает кругами (для простоты - стоит)
+            self.direction = pygame.math.Vector2()
+
+    def update(self, dt):
+        # Переопределяем update, чтобы вернуть цвет призрака
+        super().update(dt)
+        if self.can_attack and self.image.get_at((0,0)) == (255, 255, 255, 255):
+             self.image.fill('cyan')
