@@ -5,8 +5,10 @@ from src.settings import *
 from src.player import Player
 from src.ui import UI
 from src.debuffs import DebuffManager
-from src.npc import EmptyNPC
+from src.npc import DrainedNPC, Vendor
 from src.progression import ProgressionManager
+from src.item import Item
+from src.camera import CameraGroup # <--- НОВЫЙ ИМПОРТ
 
 class Enemy(pygame.sprite.Sprite):
     def __init__(self, pos, groups, grant_callback):
@@ -23,24 +25,21 @@ class Enemy(pygame.sprite.Sprite):
         if self.is_alive:
             self.hp -= amount
             print(f"Враг получил урон. HP: {self.hp}")
+            
+            # Проверяем смерть сразу после вычета HP
             if self.hp <= 0:
                 self.is_alive = False
                 self.die()
                 
     def die(self):
         """Обработка смерти врага (GDD: +Души, +Медяки)"""
-        # 1. Вызываем коллбэк, передавая количество ресурсов
+        print("Враг побежден! +10 Душ, +5 Медяков.") 
+        
+        # Начисляем ресурсы игроку через коллбэк
         if self.grant_callback:
             self.grant_callback(souls_amount=10, coins_amount=5)
-        # Здесь нужно получить ссылку на игрока, чтобы добавить ресурсы.
-        # ВРЕМЕННОЕ РЕШЕНИЕ (позже будем использовать паттерн Event/Observer)
-        print("Враг побежден! +10 Душ, +5 Медяков.") 
-        # Добавьте метод в Game, чтобы передать ресурсы игроку, 
-        # но для простоты пока оставим только print, т.к. игроку нужно 
-        # знать о своей прогрессии.
         
-        # ...
-        self.kill()
+        self.kill() # Удаляем спрайт из всех групп
 
 class Tile(pygame.sprite.Sprite):
     def __init__(self, pos, size, groups):
@@ -48,7 +47,8 @@ class Tile(pygame.sprite.Sprite):
         self.image = pygame.Surface((size, size))
         self.image.fill(COLOR_GROUND)
         self.rect = self.image.get_rect(topleft=pos)
-        self.hitbox = self.rect.inflate(-4, -4) # Уменьшенная область для более мягкой коллизии
+        # Уменьшенная область для более мягкой коллизии
+        self.hitbox = self.rect.inflate(-4, -4) 
 
 class Game:
     def __init__(self):
@@ -58,74 +58,77 @@ class Game:
         pygame.display.set_caption(TITLE)
         self.clock = pygame.time.Clock()
 
-        # Группы спрайтов (для удобного обновления)
-        self.all_sprites = pygame.sprite.Group()
+        # Группы спрайтов
+        self.all_sprites = CameraGroup() # <--- CameraGroup
         self.obstacles = pygame.sprite.Group()
-        # НОВАЯ ГРУППА ДЛЯ АТАК
-        self.attack_sprites = pygame.sprite.Group()
+        self.attack_sprites = pygame.sprite.Group() 
         self.enemies = pygame.sprite.Group()
 
-        # Инициализация Менеджера Дебафов
+        # Инициализация систем
         self.debuff_manager = DebuffManager()
+        self.ui = UI(self.screen)
+        self.progression_manager = None 
 
-        # Инициализация UI
-        self.ui = UI(self.screen) # Передаем поверхность
-
-        # Инициализация Прогрессии (Происходит после создания игрока!)
-        self.progression_manager = None # Инициализируем после player
-
-        # Запуск уровня (Setup)
+        # Запуск уровня
         self.setup_world()
 
     def setup_world(self):
-        """Временная генерация мира для теста"""
+        """Инициализация игрового мира (увеличенный размер для камеры)"""
         
-        # 1. Создаем временный пол, используя TILE_SIZE из settings.py
-        ground_y = SCREEN_HEIGHT - TILE_SIZE
-        for x in range(0, SCREEN_WIDTH, TILE_SIZE):
-            # Tile(pos, size, groups)
+        # 1. Генерация пола на всю ширину мира
+        ground_y = WORLD_HEIGHT - TILE_SIZE 
+        for x in range(0, WORLD_WIDTH, TILE_SIZE):
             Tile((x, ground_y), TILE_SIZE, [self.all_sprites, self.obstacles])
 
-        # 2. Создаем дополнительную платформу
-        Tile((400, ground_y - 150), TILE_SIZE, [self.all_sprites, self.obstacles])
+        # 2. Дополнительные платформы
+        # Увеличиваем платформы и добавляем их в дальние точки мира
+        Tile((400, ground_y - 150), TILE_SIZE * 5, [self.all_sprites, self.obstacles]) 
+        Tile((1800, ground_y - 200), TILE_SIZE * 3, [self.all_sprites, self.obstacles]) 
 
-        # Группа для врагов
-        self.enemies = pygame.sprite.Group() 
+        # 3. Спавн игрока
+        self.player = Player(
+            pos=(SCREEN_WIDTH // 4, ground_y - 100), 
+            groups=[self.all_sprites], # Камера-группа
+            obstacle_sprites=self.obstacles, 
+            all_sprites_ref=self.all_sprites, # Передача ссылки на Камеру
+            attack_sprites_ref=self.attack_sprites, 
+            debuff_manager_ref=self.debuff_manager
+        )
         
-        # Спавним врага
-        ground_y = SCREEN_HEIGHT - TILE_SIZE
-        Enemy((800, ground_y - TILE_SIZE), [self.all_sprites, self.enemies], self.grant_resources)
-
-        # 3. Спавним игрока
-        self.player = Player((SCREEN_WIDTH // 2, ground_y - 100), 
-                             [self.all_sprites], 
-                             self.obstacles, 
-                             self.all_sprites, 
-                             self.attack_sprites, 
-                             self.debuff_manager)
-        
-        # Инициализация Прогрессии
+        # 4. Инициализация Прогрессии
         self.progression_manager = ProgressionManager(self.player)
 
-        # Дадим игроку стартовые ресурсы для теста (GDD: 100 Душ)
-        self.player.souls = 125 
-        self.player.coins = 50
+        # СТАРТОВЫЕ РЕСУРСЫ ДЛЯ ТЕСТА
+        self.player.souls = 150 
+        self.player.coins = 100
         
-        # 4. Спавним NPC-заглушку рядом со стартом
-        EmptyNPC((200, ground_y - 64), [self.all_sprites], self.debuff_manager)
+        # 5. Спавн NPC
+        DrainedNPC((200, ground_y - 64), [self.all_sprites], self.debuff_manager)
+        Vendor(
+            pos=(700, ground_y - 64), 
+            groups=[self.all_sprites], 
+            progression_manager_ref=self.progression_manager, 
+            player_ref=self.player
+        )
+        # Дополнительный NPC далеко
+        DrainedNPC((1500, ground_y - 64), [self.all_sprites], self.debuff_manager)
+
+        # 6. Спавн врага (отправляем его далеко, чтобы проверить скроллинг)
+        Enemy((2000, ground_y - TILE_SIZE), [self.all_sprites, self.enemies], self.grant_resources)
 
     def grant_resources(self, souls_amount, coins_amount):
-        """Вызывается при смерти врага. Добавляет ресурсы игроку."""
+        """Начисляет ресурсы игроку."""
         if self.player:
             self.player.souls += souls_amount
             self.player.coins += coins_amount
-            print(f"Получено: +{souls_amount} Душ, +{coins_amount} Медяков.")
+            print(f"Получено: +{souls_amount} Душ, +{coins_amount} Медяков. (Всего: {self.player.souls} Д / {self.player.coins} М)")
 
     def run(self):
-        """Главный игровой цикл (Game Loop)"""
+        """Главный игровой цикл"""
         self.time_elapsed = 0
+        
         while True:
-            # 1. Расчет времени кадра (Delta Time)
+            # 1. Delta Time
             dt = self.clock.tick(FPS) / 1000 
             self.time_elapsed += dt
 
@@ -135,58 +138,67 @@ class Game:
                     pygame.quit()
                     sys.exit()
 
-            # --- ВРЕМЕННЫЙ ТЕСТ ИГНОРИРОВАНИЯ ---
-            if self.time_elapsed > 5.0:
+                # Управление меню Торговца
+                if event.type == pygame.KEYDOWN:
+                    for sprite in self.all_sprites:
+                        if isinstance(sprite, Vendor) and sprite.is_interacting:
+                            if event.key == pygame.K_1:
+                                self.progression_manager.upgrade_damage()
+                                sprite.start_interaction() 
+                            elif event.key == pygame.K_2:
+                                self.progression_manager.upgrade_hp()
+                                sprite.start_interaction()
+                            elif event.key == pygame.K_3:
+                                sprite.buy_item(3) 
+                            elif event.key == pygame.K_4:
+                                sprite.buy_item(4)
+                            elif event.key == pygame.K_9:
+                                sprite.end_interaction()
+
+            # --- ТЕСТ МЕХАНИКИ ИГНОРИРОВАНИЯ ---
+            # Срабатывает 1 раз, чтобы применить дебаф Apathy
+            if self.time_elapsed > 5.0 and self.time_elapsed < 5.1:
                 for sprite in self.all_sprites:
-                    if isinstance(sprite, EmptyNPC):
-                        # Убедимся, что игнорирование происходит только один раз
-                        if not hasattr(sprite, 'ignored') or not sprite.ignored:
+                    if isinstance(sprite, DrainedNPC) and not sprite.is_ignored:
+                        # Проверяем, что игрок не слишком далеко (для более реалистичного теста)
+                        distance = abs(self.player.rect.centerx - sprite.rect.centerx)
+                        if distance < SCREEN_WIDTH // 2: 
                             sprite.ignore() 
-                            sprite.ignored = True # Помечаем, что NPC проигнорирован
+                            
+            # 3. Обновление
+            self.screen.fill(COLOR_BG)
+            self.all_sprites.update(dt) # Обновляем позицию игрока и таймеры
 
-            # 3. Обновление логики
-            self.screen.fill(COLOR_BG) # Очистка экрана
+            # 4. Коллизии и Боевка
             
-            # --- ЕДИНОЕ ОБНОВЛЕНИЕ ВСЕХ СПРАЙТОВ ---
-            self.all_sprites.update(dt)
-            if self.player.damage_level == 0:
-                self.progression_manager.upgrade_damage()
-                self.progression_manager.upgrade_hp()
-
-            # 4. ПРОВЕРКА КОЛЛИЗИЙ (после обновления позиций)
-            
-            # 4A. Урон игроку (Игрок касается врага)
+            # 4A. Враг бьет Игрока
             if pygame.sprite.spritecollide(self.player, self.enemies, False):
                 self.player.get_damage()
             
-            # 4B. Урон врагу (Атака касается врага)
+            # 4B. Игрок бьет Врага
             for attack in self.attack_sprites:
-                # Найти врагов, которых задел хитбокс
                 hit_enemies = pygame.sprite.spritecollide(attack, self.enemies, False)
                 for enemy in hit_enemies:
-                    # Нанесение урона
                     enemy.take_damage(attack.damage) 
-                    # Удаляем хитбокс, чтобы он не наносил урон 2 раза
-                    attack.kill()
+                    attack.kill() 
                     
             # 5. Отрисовка
-            self.all_sprites.draw(self.screen)
+            # Используем кастомный метод камеры для сдвига всех объектов
+            self.all_sprites.custom_draw(self.player) # <--- ГЛАВНОЕ ИЗМЕНЕНИЕ
 
-            # Отрисовка UI поверх всех игровых объектов
+            # 6. Отрисовка UI поверх всех игровых объектов
             self.ui.display(self.player) 
 
-            # --- ОТЛАДКА СКОРОСТИ ---
-            current_modifier = self.player.get_speed_modifier() # <-- Используем метод игрока для получения финального модификатора
+            # Отладочная информация
+            current_modifier = self.player.get_speed_modifier()
             current_speed = self.player.base_speed * current_modifier
             
-            debug_text = f"Скорость: {current_speed:.0f}"
+            debug_text = f"Скорость: {current_speed:.0f} | Души: {self.player.souls} | Коины: {self.player.coins}"
             font = pygame.font.Font(None, 24)
             text_surface = font.render(debug_text, True, (255, 255, 255))
-            self.screen.blit(text_surface, (SCREEN_WIDTH - 150, 10))
+            self.screen.blit(text_surface, (SCREEN_WIDTH - 300, 10))
             
-            # Отладочная информация (FPS)
             pygame.display.set_caption(f"{TITLE} | FPS: {int(self.clock.get_fps())}")
-            
             pygame.display.update()
 
 if __name__ == '__main__':

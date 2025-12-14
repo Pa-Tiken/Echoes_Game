@@ -7,106 +7,91 @@ from src.inventory import Inventory, Artifact
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, obstacle_sprites, all_sprites_ref, attack_sprites_ref, debuff_manager_ref):
         super().__init__(groups)
-        # Визуальная часть (пока просто квадрат)
+        # Визуальная часть
         self.image = pygame.Surface((32, 64))
         self.image.fill(COLOR_PLAYER)
         self.rect = self.image.get_rect(topleft=pos)
         
         # Физика
-        self.direction = pygame.math.Vector2() # x: -1, 0, 1; y: гравитация
+        self.direction = pygame.math.Vector2()
         self.pos = pygame.math.Vector2(self.rect.topleft)
         self.speed = PLAYER_SPEED
-        self.obstacle_sprites = obstacle_sprites # С чем мы сталкиваемся
+        self.obstacle_sprites = obstacle_sprites
         self.on_ground = False
         self.jump_force = JUMP_FORCE
 
-        # Ссылки для создания хитбокса
+        # Ссылки
         self.all_sprites_ref = all_sprites_ref 
         self.attack_sprites_ref = attack_sprites_ref
+        self.debuff_manager = debuff_manager_ref
 
-        # Текущее состояние (позже будем использовать для анимации)
+        # Состояние
         self.status = 'idle'
-
-        # НОВЫЕ ПОЛЯ ДЛЯ РЫВКА
         self.is_dashing = False
         self.dash_timer = 0
         self.invincible = False
-        self.dash_direction = 0 # Хранит направление рывка
+        self.dash_direction = 0 
 
         # Боевые характеристики
-        self.candles = MAX_CANDLES
+        self.max_candles = MAX_CANDLES
+        self.candles = self.max_candles
         self.is_attacking = False
         self.attack_timer = 0
         
-        # Таймер неуязвимости после получения урона
         self.hit_timer = 0
         self.is_invincible_after_hit = False
 
-        # Система Воли (Willpower)
+        # Система Воли
         self.will_charges = 0
         self.will_max_charges = WILL_MAX_CHARGES
-        self.will_timer = 0.0 # Текущее время накопления (от 0.0 до 45.0)
+        self.will_timer = 0.0
 
-        # --- Система Прогрессии ---
-        self.souls = 0       # Валюта для улучшений
-        self.coins = 0       # Валюта для покупки предметов
-        
-        self.damage_level = 0  # Уровень урона (макс 5)
-        self.hp_level = 0      # Уровень HP (макс 5)
-
-        # Система Инвентаря
-        self.inventory = Inventory() 
-
-        # Добавим стартовый артефакт для теста
-        self.inventory.add_artifact(Artifact("Кристалл Скорости", "Ускоряет игрока.", 'speed_up', 0.1))
-        self.inventory.add_artifact(Artifact("Осколок Свечи", "Добавляет 1 HP.", 'hp_max', 1))
-
-        # Обновим MAX_CANDLES, чтобы UI это видел
-        self.max_candles = MAX_CANDLES # Используем переменную
-
-        # Ссылка на Менеджер Дебафов
-        self.debuff_manager = debuff_manager_ref
-
-        # НОВЫЙ БАЗОВЫЙ УРОН и СКОРОСТЬ
+        # Система Прогрессии
+        self.souls = 0       
+        self.coins = 0       
+        self.damage_level = 0
+        self.hp_level = 0
         self.base_damage = PLAYER_DAMAGE
         self.base_speed = PLAYER_SPEED
 
-    def apply_gravity(self, dt):
-        """Применение гравитации к вертикальной скорости"""
-        # Увеличиваем вертикальную скорость с учетом dt
-        self.direction.y += GRAVITY
+        # Инвентарь
+        self.inventory = Inventory() 
         
-        # Ограничиваем скорость падения (во избежание пролета сквозь пол)
+        # [ОЧИЩЕНО] Тестовые артефакты убраны для чистого старта игры.
+        # Раскомментируйте для отладки:
+        # self.inventory.add_artifact(Artifact("Кристалл Скорости", "Ускоряет игрока.", 'speed_up', 0.1))
+
+    def apply_gravity(self, dt):
+        """Применение гравитации."""
+        self.direction.y += GRAVITY
         if self.direction.y > 20: 
             self.direction.y = 20
 
     def jump(self):
-        """Прыжок с проверкой, что мы стоим на земле"""
+        """Прыжок."""
         if self.on_ground:
             self.direction.y = self.jump_force
-            self.on_ground = False # Мы в воздухе
+            self.on_ground = False
 
     def dash(self):
-        """Активирует рывок и неуязвимость"""
+        """Рывок и неуязвимость."""
         if not self.is_dashing:
             self.is_dashing = True
-            self.invincible = True # Неуязвимость на время рывка (0.5 сек)
-            self.dash_timer = DASH_DURATION # Константа из settings.py
+            self.invincible = True
+            self.dash_timer = DASH_DURATION
             
-            # Определяем направление рывка
             if self.direction.x != 0:
-                self.dash_direction = self.direction.x # В сторону движения
+                self.dash_direction = self.direction.x
             else:
-                # Если стоим, рывок вправо (или в сторону, которую выберет игрок)
                 self.dash_direction = 1 
             
-            # Визуальный эффект (синий цвет для индикации неуязвимости/рывка)
-            self.image.fill('blue')
+            self.image.fill('blue') # Визуальный эффект рывка
 
     def input(self):
         keys = pygame.key.get_pressed()
         mouse = pygame.mouse.get_pressed()
 
+        # Блокируем обычный ввод во время рывка
         if not self.is_dashing:
             # Движение
             if keys[pygame.K_d] or keys[pygame.K_RIGHT]: self.direction.x = 1
@@ -117,88 +102,94 @@ class Player(pygame.sprite.Sprite):
             if keys[pygame.K_SPACE] and self.on_ground:
                 self.jump()
 
-            # Атака (Левая кнопка мыши или J)
+            # Атака (ЛКМ или J)
             if mouse[0] or keys[pygame.K_j]:
                 self.attack()
 
-        # Рывок
+        # Рывок (Shift)
         if keys[pygame.K_LSHIFT]:
             self.dash()
 
-        # Восстановление Свечи (R)
+        # Расходник (R)
         if keys[pygame.K_r]:
-            self.restore_candle()
+            self.use_first_consumable()
+
+        # Взаимодействие (E)
+        if keys[pygame.K_e]:
+            self.check_interaction()
 
     def move(self, dt):
-        """Перемещение с учетом Delta Time, рывка и коллизий"""
-        
-        # 0. Сброс состояния on_ground
+        """Физика движения."""
         if self.on_ground:
             self.on_ground = False 
         
-        # 1. Применяем финальный модификатор скорости (Дебафы * Артефакты)
+        # Расчет скорости
         speed_modifier = self.get_speed_modifier()
-        horizontal_speed = self.base_speed * speed_modifier # Рассчитанная скорость
+        horizontal_speed = self.base_speed * speed_modifier
         
-        # 2. Если активен рывок, переопределяем
         if self.is_dashing:
             horizontal_speed = DASH_SPEED
             self.direction.x = self.dash_direction
 
-        # 3. Горизонтальное движение
+        # Горизонтальное движение
         self.pos.x += self.direction.x * horizontal_speed * dt 
         self.rect.x = round(self.pos.x)
         self.collision_check('horizontal')
 
-        # 4. Гравитация и вертикальное движение
+        # Вертикальное движение
         self.apply_gravity(dt)
-        # Используем модифицированную скорость (horizontal_speed) для вертикального расчета
-        self.pos.y += self.direction.y * (horizontal_speed * 0.5) * dt # <-- ИСПРАВЛЕНО
+        # Вертикальная скорость не должна зависеть от модификаторов бега, только гравитация
+        self.pos.y += self.direction.y * 60 * dt 
         self.rect.y = round(self.pos.y) 
         self.collision_check('vertical')
 
     def update(self, dt):
-        self.apply_artifact_buffs() # Обновляем характеристики из инвентаря
+        self.apply_artifact_buffs()
         self.handle_timers(dt)
+        
+        # 1. Получение статуса и логика движения
+        self.get_status() # <-- НОВЫЙ ВЫЗОВ
         if not self.is_dashing:
             self.input()
         self.move(dt)
+        
+        # 2. Визуальная обратная связь по статусу (ВРЕМЕННО, пока нет текстур)
+        if self.status == 'dash':
+            self.image.fill('blue')
+        elif self.status == 'attack':
+            self.image.fill('yellow')
+        elif self.status == 'jump' or self.status == 'fall':
+            self.image.fill('white')
+        elif self.status == 'run':
+            self.image.fill('red')
+        else:
+            self.image.fill(COLOR_PLAYER)
 
     def collision_check(self, direction):
-        """Проверка столкновений по X или Y"""
-        
-        # 1. Создаем список объектов, с которыми произошло пересечение
+        """Коллизии со стенами и полом."""
         hit_list = pygame.sprite.spritecollide(self, self.obstacle_sprites, False)
 
         if hit_list:
             if direction == 'horizontal':
                 for sprite in hit_list:
-                    # Движение вправо
                     if self.direction.x > 0:
                         self.rect.right = sprite.rect.left
-                    # Движение влево
                     if self.direction.x < 0:
                         self.rect.left = sprite.rect.right
-                    # Обновляем pos после корректировки rect
                     self.pos.x = self.rect.x
 
             if direction == 'vertical':
                 for sprite in hit_list:
-                    # Падение вниз
                     if self.direction.y > 0:
                         self.rect.bottom = sprite.rect.top
-                        self.on_ground = True # Мы на земле!
-                    # Прыжок вверх
+                        self.on_ground = True
                     if self.direction.y < 0:
                         self.rect.top = sprite.rect.bottom
-
-                    # Сбрасываем вертикальную скорость при столкновении
                     self.direction.y = 0
-                    # Обновляем pos после корректировки rect
                     self.pos.y = self.rect.y
 
     def get_damage(self):
-        """Вызывается при столкновении с врагом"""
+        """Получение урона."""
         if not self.is_invincible_after_hit and not self.is_dashing:
             self.candles -= 1
             self.is_invincible_after_hit = True
@@ -209,25 +200,29 @@ class Player(pygame.sprite.Sprite):
 
     def die(self):
         print("Герой окончательно забыт...")
-        # Пока просто сброс HP для теста
-        self.candles = MAX_CANDLES
-        self.pos = pygame.math.Vector2(100, 100) # Телепорт в начало
+        self.candles = self.max_candles
+        self.pos = pygame.math.Vector2(100, 100) # Респаун
 
     def attack(self):
-        """Запускает атаку ближнего боя и создает хитбокс"""
-        # Применяем модификатор кулдауна от дебафов
+        """Запускает атаку ближнего боя и создает хитбокс."""
+        # 1. Рассчитываем кулдаун с учетом дебафов
         cooldown_modifier = self.debuff_manager.get_debuff_modifier('attack_cooldown')
-        attack_cooldown = ATTACK_COOLDOWN * cooldown_modifier # Используем кулдаун с модификатором
+        current_cooldown = ATTACK_COOLDOWN * cooldown_modifier
         
         if not self.is_attacking and not self.is_dashing:
             self.is_attacking = True
-            self.attack_timer = attack_cooldown # Использование модифицированного кулдауна
-            print("Удар Мечом Тени!")
-            # Здесь позже будет создание объекта Attack (хитбокса)
+            self.attack_timer = current_cooldown
+            
+            # Определяем направление атаки
+            attack_dir = self.direction.x if self.direction.x != 0 else 1 
+            
+            # Создаем хитбокс
+            print(f"Атака! Урон: {self.get_base_damage()}")
+            Attack(self.rect, attack_dir, [self.all_sprites_ref, self.attack_sprites_ref], self.get_base_damage())
 
     def handle_timers(self, dt):
-        """Менеджер всех временных состояний"""
-        # Таймер рывка (переносим сюда из update)
+        """Обновление таймеров."""
+        # Рывок
         if self.is_dashing:
             self.dash_timer -= dt
             if self.dash_timer <= 0:
@@ -235,86 +230,128 @@ class Player(pygame.sprite.Sprite):
                 self.invincible = False
                 self.image.fill(COLOR_PLAYER)
 
-        # Таймер атаки
+        # Атака
         if self.is_attacking:
             self.attack_timer -= dt
             if self.attack_timer <= 0:
                 self.is_attacking = False
 
-        # Таймер неуязвимости после удара
+        # Неуязвимость
         if self.is_invincible_after_hit:
             self.hit_timer -= dt
-            # Эффект мигания (простая реализация)
-            alpha = 128 if int(pygame.time.get_ticks() / 100) % 2 else 255
-            # Примечание: для полноценной прозрачности нужен .convert_alpha()
             if self.hit_timer <= 0:
                 self.is_invincible_after_hit = False
 
-        # 4. Накопление Воли (Willpower)
+        # Накопление Воли
         if self.will_charges < self.will_max_charges:
             self.will_timer += dt
             if self.will_timer >= WILL_ACCUMULATION_TIME:
                 self.will_charges += 1
-                self.will_timer = 0.0 # Начинаем новый цикл накопления
-                print(f"Накоплен 1 заряд Воли. Всего: {self.will_charges}")
+                self.will_timer = 0.0
+                print(f"Накоплен заряд Воли. ({self.will_charges}/{self.will_max_charges})")
 
-    def restore_candle(self):
-        """Восстановление одной свечи за 1 заряд Воли (R)"""
-        # Свечи должны быть меньше максимального (self.max_candles)
-        if self.will_charges >= 1 and self.candles < self.max_candles: 
-            self.candles = min(self.candles + WILL_HEAL_AMOUNT, self.max_candles) 
-            self.will_charges -= 1
-            print(f"Свеча восстановлена! Зарядов Воли: {self.will_charges}")
+    def use_first_consumable(self):
+        """Использует первый предмет из списка (для R)."""
+        if self.inventory.items:
+            item_to_use = self.inventory.items[0]
+            self.use_consumable(item_to_use.name) 
+        else:
+            print("Инвентарь расходников пуст.")
 
-    def attack(self):
-        """Запускает атаку ближнего боя и создает хитбокс"""
-        if not self.is_attacking and not self.is_dashing:
-            self.is_attacking = True
-            self.attack_timer = ATTACK_COOLDOWN
+    def use_consumable(self, item_name):
+        """Использует расходный предмет по имени."""
+        item_to_use = self.inventory.get_item_by_name(item_name) 
+        
+        if item_to_use:
+            print(f"Использован предмет: {item_to_use.name}")
             
-            # Определяем направление атаки (используем текущее или 1 по умолчанию)
-            attack_dir = self.direction.x if self.direction.x != 0 else 1 
+            if item_to_use.effect == 'Heal_1_Candle':
+                if self.candles < self.max_candles:
+                    self.candles = min(self.candles + 1, self.max_candles)
+                    print(f"HP восстановлено! {self.candles}/{self.max_candles}")
+                else:
+                    print("HP уже полное.")
+                    return False
             
-            # Создание хитбокса (с использованием ссылок на группы)
-            Attack(self.rect, attack_dir, [self.all_sprites_ref, self.attack_sprites_ref], self.get_base_damage())
+            elif item_to_use.effect == 'Souls_50':
+                self.souls += 50
+                print(f"Получено 50 Душ. Стало: {self.souls}")
+                
+            self.inventory.remove_item(item_to_use) 
+            return True
+        return False
+
+    def check_interaction(self):
+        """Проверяет взаимодействие с NPC."""
+        try:
+            from src.npc import Vendor 
+        except ImportError:
+            return
+
+        for sprite in self.all_sprites_ref:
+            if isinstance(sprite, Vendor): 
+                distance = self.rect.centerx - sprite.rect.centerx
+                # Проверка дистанции
+                if abs(distance) < 50 and abs(self.rect.bottom - sprite.rect.bottom) < 50:
+                    if sprite.is_interacting:
+                        sprite.end_interaction()
+                    else:
+                        sprite.start_interaction()
+                    return
 
     def apply_artifact_buffs(self):
-        """Обновляет характеристики игрока на основе инвентаря и прогрессии."""
+        """Расчет характеристик."""
         buffs = self.inventory.get_active_buffs()
         
-        # Бонус от артефактов
         artifact_hp_bonus = buffs.get('hp_max', 0)
-        
-        # Бонус от прогрессии
         progression_hp_bonus = self.hp_level * HP_BONUS_PER_LEVEL
 
         new_max_candles = MAX_CANDLES + artifact_hp_bonus + progression_hp_bonus
         
-        # >>> ИСПРАВЛЕНИЕ: Если максимальное HP увеличилось, зажигаем свечу
+        # Если макс HP выросло, добавляем текущее HP
         if new_max_candles > self.max_candles:
-            # Разница в HP, которую нужно добавить (в нашем случае 1)
-            added_hp = new_max_candles - self.max_candles
-            self.candles += added_hp 
+            diff = new_max_candles - self.max_candles
+            self.candles += diff
             
-        # Обновление максимального здоровья
         self.max_candles = new_max_candles
-        
-        # Гарантируем, что текущее HP не превышает максимум
         if self.candles > self.max_candles:
             self.candles = self.max_candles
 
     def get_speed_modifier(self):
-        """Рассчитывает финальный множитель скорости (Дебаф * Артефакт)"""
+        """Модификаторы скорости."""
         debuff_mod = self.debuff_manager.get_debuff_modifier('speed')
         artifact_buff = self.inventory.get_active_buffs().get('speed_up', 0)
-        
-        # Артефакт добавляет 0.1 к множителю (1 + 0.1)
-        artifact_mod = 1.0 + artifact_buff 
-        
-        # Финальный множитель: Дебаф * Артефакт
-        return debuff_mod * artifact_mod
+        return debuff_mod * (1.0 + artifact_buff)
     
     def get_base_damage(self):
-        """Рассчитывает финальный урон от прогрессии и базового урона"""
+        """Модификаторы урона."""
         progression_bonus = self.damage_level * DAMAGE_BONUS_PER_LEVEL
         return self.base_damage + progression_bonus
+    
+    def get_status(self):
+        """Определяет текущее состояние игрока для анимации."""
+        
+        # Приоритет отдается действиям: dash, attack
+        if self.is_dashing:
+            self.status = 'dash'
+            return
+            
+        if self.is_attacking:
+            self.status = 'attack'
+            return
+
+        # Прыжок/Падение
+        if self.direction.y < 0:
+            self.status = 'jump'
+            return
+        elif self.direction.y > 1 and not self.on_ground: # direction.y > 1, так как гравитация всегда немного тянет вниз
+            self.status = 'fall'
+            return
+
+        # Бег
+        if self.direction.x != 0:
+            self.status = 'run'
+            return
+        
+        # Простой
+        self.status = 'idle'

@@ -18,7 +18,26 @@ class Inventory:
     def __init__(self):
         # Хранилище: список размером 9, инициализированный None
         self.slots = [None] * INVENTORY_SLOTS
-        
+        self.items = []
+
+    def add_item(self, item):
+        """Добавляет расходный предмет."""
+        self.items.append(item)
+
+    def get_item_by_name(self, name):
+        """Находит предмет по имени для использования."""
+        for item in self.items:
+            if item.name == name:
+                return item
+        return None
+
+    def remove_item(self, item):
+        """Удаляет предмет из инвентаря после использования."""
+        if item in self.items:
+            self.items.remove(item)
+            return True
+        return False
+    
     def add_artifact(self, artifact):
         """Добавляет артефакт в первый свободный слот."""
         for i, slot in enumerate(self.slots):

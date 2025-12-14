@@ -42,6 +42,23 @@ MAX_LEVEL_STAT = 5            # Максимальный уровень кажд
 DAMAGE_BONUS_PER_LEVEL = 1    # Бонус к урону за уровень
 HP_BONUS_PER_LEVEL = 1        # Бонус к HP за уровень (1 свеча)
 
+COLOR_VENDOR = 'green' # Цвет для NPC-Продавца
+
+# --- ТОВАРЫ (CONSUMABLES) ---
+ITEM_POTION = {
+    'name': 'Зелье Памяти',
+    'cost': 25, 
+    'effect': 'Heal_1_Candle', 
+    'description': 'Восстанавливает одну Свечу Памяти.'
+}
+
+ITEM_SOUL_JAR = {
+    'name': 'Банка с Душами',
+    'cost': 50,
+    'effect': 'Souls_50',
+    'description': 'Содержит 50 Душ.'
+}
+
 # Слои отрисовки (чтобы декор не перекрывал игрока)
 LAYERS = {
     'bg': 0,
@@ -49,3 +66,7 @@ LAYERS = {
     'main': 2,    # Игрок и враги
     'foreground': 3
 }
+
+# --- МИР И КАМЕРА ---
+WORLD_WIDTH = 2560  # Например, два экрана в ширину
+WORLD_HEIGHT = 1440 # Например, два экрана в высоту
