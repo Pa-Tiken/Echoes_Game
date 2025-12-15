@@ -1,78 +1,95 @@
-# src/maps.py
+# src/world/maps.py
 from src.core.settings import TILE_SIZE
 
-# V = Победный Артефакт (Victory Item)
-
+# ХАБ: Центральная комната
 LEVELS = {
     'hall_hub': [
-        'XXXXXXXXXXXXXXXXXXXX',
-        'X  2               X', 
-        'X XXX              X',
-        'X                  X', 
-        'X P   C    T       1', 
-        'XXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                  F               X', 
+        'X  1                            3  X', 
+        'X XXX      T   P  C       XXX      X', # <--- ДОБАВИЛ 'P' СЮДА (Рядом с Торговцем и Чекпоинтом)
+        'X      XXXXXXXXXXXXXX              X',
+        'X              2                   X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
     
+    # --- ВЕТКА 1: ХРАМ (Музыкант, Воин) ---
     'level_1': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                                                    X',
-        'X         I                                          X',
-        'X        XXX           F                             X',
-        'X             M                                      B', 
-        'X     E      XXX           E                       XXX', 
-        'X    XXXX                 XXXX                    XXXX',
-        'H P         XXXXXX   SSS                       SSSXXXX',
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                                                      X',
+        'H         I                          M                 B', 
+        'XXXXX    XXX                        XXX              XXX',
+        'X                  E       E                           X', 
+        'X               XXXXXXX  XXXXXXX                       X',
+        'X    P                                                 X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
-
     'boss_arena_1': [
         'XXXXXXXXXXXXXXXXXXXX',
         'X                  X',
         'X                  X',
+        'X         B        X', 
         'X                  X',
-        'X                  X',
-        'X   P          B   X', 
+        'X P                X', 
         '1                  X', 
         'XXXXXXXXXXXXXXXXXXXX',
     ],
-    
+
+    # --- ВЕТКА 2: ПОДЗЕМЕЛЬЕ (Солдат, Хранитель) ---
     'level_2': [
         'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X H                                                    X',
+        'X XXX                                                  X',
+        'X            E               I                         B', 
+        'X          XXXXX            XXX                      XXX',
         'X                                                      X',
-        'X      E        I      E           C                   B', 
-        'X    XXXXXX    XXX    XXXXXX     XXXXX               XXX',
-        'X                                         XXXXXX       X',
-        'X           XXXXXX                 F                   X',
-        'X                                                      X',
-        'X      P                  X      SSSS                  X',
-        'X   H XXX                 X                            X', 
+        'X   P               M                                  X', 
+        'X XXXXX            XXX             E                   X',
+        'X                                XXXXX                 X',
         'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
-    
     'boss_arena_2': [
         'XXXXXXXXXXXXXXXXXXXX',
         'X                  X',
+        'X         K        X', 
         'X                  X',
         'X                  X',
-        'X                  X',
-        'X   P          K   X', 
-        '3                  X', # '3' ведет в Финальную Комнату
+        'X P                X', 
+        '2                  X', 
         'XXXXXXXXXXXXXXXXXXXX',
     ],
 
-    # НОВАЯ ЛОКАЦИЯ: Требует Рывок (Dash)
-    'victory_chamber': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                                  X',
-        'X                                  X',
-        'X      C                           X',
-        'X     XXX                          X',
-        'X                                  X',
-        'X P          F                     X', # F - враг, чтобы не скучно было
-        'XXXX      XXXXXXX      XXXXXXXXXXXXX', # Пропасть
-        'X        SXXXXXXXS    S            X', # Шипы внизу
-        'X         XXXXXXX      X     V     X', # V - Победа
-        'X2                     XXXXXXXXXXXXX', # 2 - Назад (если упал)
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+    # --- ВЕТКА 3: САДЫ (Садовник, Пустая Душа) ---
+    'level_3': [
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                                                      B', 
+        'X                E       SSS       E                 XXX',
+        'X H     P       XXX     XXXXX     XXX                  X',
+        'X XXX                                        M         X', 
+        'X           I                              XXXXX       X',
+        'X          XXX             F                           X',
+        'X                         XXXX                         X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+    ],
+    'boss_arena_3': [
+        'XXXXXXXXXXXXXXXXXXXX',
+        'X                  X',
+        'X         S        X', 
+        'X                  X',
+        'X P                X', 
+        '3                  X', 
+        'XXXXXXXXXXXXXXXXXXXX',
+    ],
+
+    # --- ФИНАЛ: СЕРДЦЕ ГОРОДА ---
+    'final_arena': [
+        'XXXXXXXXXXXXXXXXXXXX',
+        'X                  X',
+        'X                  X',
+        'X         Z        X', 
+        'X                  X',
+        'X   P              X', 
+        'H                  X', 
+        'XXXXXXXXXXXXXXXXXXXX',
     ]
 }

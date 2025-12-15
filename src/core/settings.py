@@ -1,4 +1,4 @@
-# src/settings.py
+# src/core/settings.py
 
 # --- ОСНОВНЫЕ ---
 TITLE = "Echoes of the Forgotten"
@@ -20,8 +20,8 @@ UI_BORDER_COLOR = '#111111'
 UI_TEXT_COLOR = '#EEEEEE'
 UI_SELECTION_COLOR = '#FFD700'
 
-# --- ДИАЛОГИ (НОВОЕ) ---
-UI_DIALOGUE_BG_COLOR = '#000000' # Черный фон для читаемости
+# --- ДИАЛОГИ ---
+UI_DIALOGUE_BG_COLOR = '#000000'
 UI_DIALOGUE_BORDER_COLOR = '#FFFFFF'
 UI_DIALOGUE_HEIGHT = 150
 
@@ -31,32 +31,47 @@ GRAVITY = 0.8
 JUMP_FORCE = -16
 DASH_SPEED = 600
 DASH_DURATION = 0.2
+
+# [GDD] Настройки переката
 ROLL_SPEED = 400
-ROLL_DURATION = 0.4
+ROLL_DURATION = 0.4        
+ROLL_IFRAME_DURATION = 0.3 
 ROLL_COOLDOWN = 0.8
+
+# [GDD] Wall Jump (Новое)
+WALL_SLIDE_SPEED = 4      # Макс. скорость падения при скольжении по стене
+WALL_JUMP_FORCE_X = 500   # Сила отталкивания от стены по горизонтали
+WALL_JUMP_FORCE_Y = -14   # Сила прыжка вверх от стены
 
 # --- БОЙ ---
 ATTACK_COOLDOWN = 0.4
-ATTACK_DAMAGE = 1
+ATTACK_DAMAGE = 3 # [GDD] Исправлено с 1 на 3
 ATTACK_RANGE_X = 64
 ATTACK_RANGE_Y = 64
 ATTACK_DURATION = 0.1
-INVULNERABILITY_DURATION = 1000
+INVULNERABILITY_DURATION = 1000 
 
-# --- ЗДОРОВЬЕ ---
+# --- ЗДОРОВЬЕ И ВОЛЯ ---
 STARTING_CANDLES = 3      
 HITS_PER_CANDLE = 2       
 MAX_TOTAL_HP = STARTING_CANDLES * HITS_PER_CANDLE 
 
 WILL_MAX_CHARGES = 3
+WILL_REGEN_TIME = 45.0   
+
 INVENTORY_SLOTS = 9
 
-# --- ПРОГРЕССИЯ ---
+# --- ПРОГРЕССИЯ И ЭКОНОМИКА ---
 DAMAGE_BONUS_PER_LEVEL = 1 
 HP_BONUS_PER_LEVEL = 1
 MAX_LEVEL_STAT = 10
 SOUL_COST_BASE = 100
 SOUL_COST_MULTIPLIER = 1.15
+
+DROP_SOULS_MIN = 15
+DROP_SOULS_MAX = 50
+DROP_COINS_MIN = 5
+DROP_COINS_MAX = 30
 
 # --- UI ---
 UI_FONT = None
@@ -75,5 +90,5 @@ UI_ITEM_BOX_SIZE = 80
 UI_PADDING = 20
 
 # --- АУДИО ---
-MUSIC_VOLUME = 0.5 # Громкость музыки (0.0 - 1.0)
-SFX_VOLUME = 0.7   # Громкость эффектов
+MUSIC_VOLUME = 0.5 
+SFX_VOLUME = 0.7

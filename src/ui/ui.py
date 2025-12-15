@@ -19,6 +19,16 @@ class UI:
         self.will_full = pygame.Surface((16, 16)); self.will_full.fill(UI_WILL_FULL)
         self.will_empty = pygame.Surface((16, 16)); self.will_empty.fill(UI_WILL_EMPTY)
 
+        # [НОВОЕ] Система уведомлений
+        self.notification_text = None
+        self.notification_timer = 0
+        self.notification_duration = 2000 # 2 секунды
+
+    def show_notification(self, text):
+        """Вызывает всплывающее сообщение"""
+        self.notification_text = text
+        self.notification_timer = pygame.time.get_ticks() + self.notification_duration
+
     def display_dialogue_box(self, name, text):
         rect_height = UI_DIALOGUE_HEIGHT
         rect_y = SCREEN_HEIGHT - rect_height - 20
@@ -58,6 +68,14 @@ class UI:
             if i < player.will_charges: self.display_surface.blit(self.will_full, (x, y))
             else: self.display_surface.blit(self.will_empty, (x, y))
 
+        # ОТОБРАЖЕНИЕ ОРУЖИЯ
+        if hasattr(player, 'current_weapon'):
+            w_name = player.current_weapon.get_display_name()
+            w_surf = self.small_font.render(f"Оружие: {w_name}", True, 'white')
+            self.display_surface.blit(w_surf, (20, 90))
+            w_hint = pygame.font.Font(None, 16).render("[E] Сменить", True, 'gray')
+            self.display_surface.blit(w_hint, (20, 110))
+
         # Ресурсы
         souls_surf = self.small_font.render(f"Souls: {player.souls}", True, UI_TEXT_COLOR)
         self.display_surface.blit(souls_surf, (SCREEN_WIDTH - 150, 20))
@@ -65,32 +83,49 @@ class UI:
         self.display_surface.blit(coins_surf, (SCREEN_WIDTH - 150, 50))
 
         # Дебафы
-        y_offset = 100
+        y_offset = 150 
         for debuff in player.debuff_manager.active_debuffs.values():
             debuff_surf = self.small_font.render(f"{debuff.name}", True, 'red')
             self.display_surface.blit(debuff_surf, (20, y_offset))
             y_offset += 25
 
+        # [НОВОЕ] ОТРИСОВКА УВЕДОМЛЕНИЯ
+        if self.notification_text and pygame.time.get_ticks() < self.notification_timer:
+            # Текст
+            text_surf = self.font.render(self.notification_text, True, 'gold')
+            text_rect = text_surf.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 100))
+            
+            # Фон (полупрозрачный черный)
+            bg_rect = text_rect.inflate(20, 10)
+            bg_surf = pygame.Surface((bg_rect.width, bg_rect.height))
+            bg_surf.fill('black')
+            bg_surf.set_alpha(180)
+            
+            self.display_surface.blit(bg_surf, bg_rect)
+            self.display_surface.blit(text_surf, text_rect)
+
     def display_inventory(self, player):
-        # 1. Затемнение фона
         overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         overlay.fill('black'); overlay.set_alpha(230)
         self.display_surface.blit(overlay, (0,0))
         
-        # 2. Заголовок
         title = self.large_font.render("ИНВЕНТАРЬ", True, UI_SELECTION_COLOR)
         title_rect = title.get_rect(center=(SCREEN_WIDTH // 2, 60))
         self.display_surface.blit(title, title_rect)
 
-        # 3. Левая колонка: Статистика
         stats_x = 80
         stats_y = 150
         
         self.display_surface.blit(self.font.render("СТАТИСТИКА", True, 'white'), (stats_x, stats_y - 40))
         
+        weapon_dmg = player.current_weapon.base_damage_mult if hasattr(player, 'current_weapon') else 1.0
+        final_dmg = player.base_damage * weapon_dmg
+        
         stats = [
             f"Уровень Урона: {player.damage_level}",
             f"Базовый Урон: {player.base_damage:.1f}",
+            f"Текущее Оружие: {player.current_weapon.name}",
+            f"Итоговый Урон: {final_dmg:.1f}",
             f"Уровень HP: {player.hp_level}",
             f"Макс. Свечей: {player.candle_amount}",
             f"Души: {player.souls}",
@@ -101,36 +136,27 @@ class UI:
             s = self.small_font.render(text, True, 'lightgray')
             self.display_surface.blit(s, (stats_x, stats_y + i * 30))
 
-        # 4. Центр: Сетка Артефактов (3x3)
         grid_start_x = SCREEN_WIDTH // 2 - (3 * UI_ITEM_BOX_SIZE + 2 * UI_PADDING) // 2
         grid_start_y = 180
         
         self.display_surface.blit(self.font.render("АРТЕФАКТЫ", True, 'gold'), (grid_start_x, grid_start_y - 40))
 
-        for i in range(9): # 9 слотов
+        for i in range(9): 
             row = i // 3
             col = i % 3
             x = grid_start_x + col * (UI_ITEM_BOX_SIZE + UI_PADDING)
             y = grid_start_y + row * (UI_ITEM_BOX_SIZE + UI_PADDING)
             
-            # Рамка
             rect = pygame.Rect(x, y, UI_ITEM_BOX_SIZE, UI_ITEM_BOX_SIZE)
             pygame.draw.rect(self.display_surface, UI_SLOT_BG, rect)
             pygame.draw.rect(self.display_surface, UI_BORDER_COLOR, rect, 2)
             
-            # Предмет
             item = player.inventory.slots[i]
             if item:
-                # Иконка
                 pygame.draw.rect(self.display_surface, 'purple', rect.inflate(-10, -10))
-                # Текст
                 name_surf = self.small_font.render(item.name[:9], True, 'white')
                 self.display_surface.blit(name_surf, (rect.x + 5, rect.y + 5))
-            else:
-                # Пустой слот
-                pass
 
-        # 5. Правая колонка: Расходники
         list_x = grid_start_x + 3 * (UI_ITEM_BOX_SIZE + UI_PADDING) + 50
         list_y = 180
         self.display_surface.blit(self.font.render("ПРЕДМЕТЫ", True, 'cyan'), (list_x, list_y - 40))
@@ -142,8 +168,7 @@ class UI:
                 item_text = self.small_font.render(f"- {item.name}", True, UI_TEXT_COLOR)
                 self.display_surface.blit(item_text, (list_x, list_y + i * 25))
         
-        # Подсказка
-        hint = self.small_font.render("TAB - Закрыть | R - Использовать расходник", True, 'gray')
+        hint = self.small_font.render("TAB - Закрыть | R - Хил (Только в игре)", True, 'gray')
         self.display_surface.blit(hint, (SCREEN_WIDTH // 2 - hint.get_width() // 2, SCREEN_HEIGHT - 50))
 
     def show_boss_health(self, boss):

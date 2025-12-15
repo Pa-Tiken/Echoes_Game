@@ -1,11 +1,13 @@
-# src/player.py
+# src/entities/player.py
 import pygame
+import random
 from src.core.settings import *
 from src.systems.attack import Attack
 from src.items.inventory import Inventory
 from src.core.support import import_folder 
 from src.entities.npc import Vendor, ForgottenNPC 
-from src.systems.particles import AfterImage, Particle # ИМПОРТ
+from src.systems.particles import AfterImage, Particle
+from src.items.weapon import WEAPON_SWORD, WEAPON_DAGGER, WEAPON_AXE
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, obstacle_sprites, all_sprites_ref, attack_sprites_ref, debuff_manager_ref, audio_manager):
@@ -26,7 +28,7 @@ class Player(pygame.sprite.Sprite):
         except: pass 
             
         if not hasattr(self, 'animations') or not self.animations[self.status]:
-            self.animations = {'idle': [], 'run': [], 'jump': [], 'fall': [], 'attack': [], 'dash': [], 'roll': []}
+            self.animations = {'idle': [], 'run': [], 'jump': [], 'fall': [], 'attack': [], 'dash': [], 'roll': [], 'wall_slide': []}
             s = pygame.Surface((32, 64)); s.fill('green')
             for key in self.animations: self.animations[key].append(s)
 
@@ -37,18 +39,21 @@ class Player(pygame.sprite.Sprite):
         self.speed = PLAYER_SPEED
         self.obstacle_sprites = obstacle_sprites 
         self.on_ground = False
+        
+        self.on_wall = False
+        self.wall_direction = 0 
+        
         self.jump_force = JUMP_FORCE
 
         self.all_sprites_ref = all_sprites_ref 
         self.attack_sprites_ref = attack_sprites_ref
         self.debuff_manager = debuff_manager_ref
         
-        # Ссылка на группу частиц (задается в main.py)
         self.particles_ref = None 
 
         self.is_dashing = False
         self.dash_timer = 0
-        self.dash_echo_timer = 0 # Таймер для частоты эха
+        self.dash_echo_timer = 0 
         
         self.is_rolling = False
         self.roll_timer = 0
@@ -64,10 +69,11 @@ class Player(pygame.sprite.Sprite):
         
         self.is_attacking = False
         self.attack_timer = 0
+        
         self.will_charges = WILL_MAX_CHARGES 
         self.will_max_charges = WILL_MAX_CHARGES
         self.will_regen_timer = 0.0 
-        self.will_regen_cooldown = 5.0
+        self.will_regen_cooldown = WILL_REGEN_TIME
 
         self.souls = 0; self.coins = 0; self.damage_level = 0; self.hp_level = 0
         self.base_damage = ATTACK_DAMAGE; self.base_speed = PLAYER_SPEED
@@ -75,10 +81,20 @@ class Player(pygame.sprite.Sprite):
         self.inventory = Inventory() 
         self.abilities = {'double_jump': False, 'dash': False}
         self.jump_count = 0 
+        
+        self.weapon_inventory = [WEAPON_SWORD, WEAPON_DAGGER, WEAPON_AXE]
+        self.current_weapon_index = 0
+        self.current_weapon = self.weapon_inventory[self.current_weapon_index]
+        
+        self.dot_timer_chaos = 0.0 
+        self.dot_timer_bleed = 0.0 
+        
+        self.saved_npcs_count = 0 
+        self.world_state = []
 
     def import_assets(self):
         character_path = 'graphics/player/'
-        self.animations = {'idle': [], 'run': [], 'jump': [], 'fall': [], 'attack': [], 'dash': [], 'roll': []}
+        self.animations = {'idle': [], 'run': [], 'jump': [], 'fall': [], 'attack': [], 'dash': [], 'roll': [], 'wall_slide': []}
         for animation in self.animations.keys():
             full_path = character_path + animation
             self.animations[animation] = import_folder(full_path)
@@ -87,21 +103,29 @@ class Player(pygame.sprite.Sprite):
         if self.is_dashing: self.status = 'dash'; return
         if self.is_rolling: self.status = 'roll'; return
         if self.is_attacking: self.status = 'attack'; return
+        if self.on_wall and not self.on_ground and self.direction.y > 0: self.status = 'wall_slide'; return
         if self.direction.y < 0: self.status = 'jump'; return
         elif self.direction.y > 1 and not self.on_ground: self.status = 'fall'; return
         if self.direction.x != 0: self.status = 'run'; return
         self.status = 'idle'
 
     def animate(self, dt):
-        animation = self.animations[self.status]
+        anim_key = self.status
+        if self.status == 'wall_slide' and not self.animations.get('wall_slide'):
+            anim_key = 'fall'
+        animation = self.animations[anim_key]
         if not animation: return
         self.frame_index += self.animation_speed 
         if self.frame_index >= len(animation):
             self.frame_index = 0
             if self.status == 'attack': self.is_attacking = False 
         current_frame = animation[int(self.frame_index)]
-        if not self.is_facing_right: self.image = pygame.transform.flip(current_frame, True, False)
-        else: self.image = current_frame
+        if self.status == 'wall_slide':
+            if self.wall_direction == -1: self.image = pygame.transform.flip(current_frame, True, False)
+            else: self.image = current_frame
+        else:
+            if not self.is_facing_right: self.image = pygame.transform.flip(current_frame, True, False)
+            else: self.image = current_frame
         if self.on_ground: self.rect = self.image.get_rect(midbottom = self.rect.midbottom)
         else: self.rect = self.image.get_rect(center = self.rect.center)
 
@@ -117,35 +141,64 @@ class Player(pygame.sprite.Sprite):
         mouse = pygame.mouse.get_pressed()
         
         if not self.is_dashing and not self.is_rolling:
-            if keys[pygame.K_d] or keys[pygame.K_RIGHT]: self.direction.x = 1
-            elif keys[pygame.K_a] or keys[pygame.K_LEFT]: self.direction.x = -1
-            else: self.direction.x = 0
+            # --- ИСПРАВЛЕНИЕ БЕСКОНЕЧНОГО ДВИЖЕНИЯ ---
+            if keys[pygame.K_d] or keys[pygame.K_RIGHT]: 
+                self.direction.x = 1
+            elif keys[pygame.K_a] or keys[pygame.K_LEFT]: 
+                self.direction.x = -1
+            else: 
+                self.direction.x = 0 # <--- ВОТ ЭТА СТРОКА ОСТАНАВЛИВАЕТ ИГРОКА
             
-            if mouse[0] or keys[pygame.K_j]: self.attack()
-            if keys[pygame.K_z] and self.on_ground and self.roll_cooldown <= 0: self.perform_roll()
-            if keys[pygame.K_LSHIFT] and self.abilities['dash']: self.perform_dash()
+            if mouse[0] or keys[pygame.K_j]: 
+                self.attack()
+            
+            if keys[pygame.K_z] and self.on_ground and self.roll_cooldown <= 0: 
+                self.perform_roll()
+            
+            if keys[pygame.K_LSHIFT] and self.abilities['dash']: 
+                self.perform_dash()
 
-        if keys[pygame.K_r]: self.use_first_consumable()
-        if keys[pygame.K_e]: self.check_interaction()
+    def switch_weapon(self):
+        self.current_weapon_index = (self.current_weapon_index + 1) % len(self.weapon_inventory)
+        self.current_weapon = self.weapon_inventory[self.current_weapon_index]
+        print(f"Оружие: {self.current_weapon.name}")
+
+    def heal_with_will(self):
+        if self.will_charges >= 1:
+            if self.current_hp < self.max_hp:
+                self.will_charges -= 1
+                heal_amount = HITS_PER_CANDLE 
+                healing_mod = self.debuff_manager.get_debuff_modifier('healing_down')
+                if healing_mod < 1.0: heal_amount = 1
+                self.current_hp = min(self.current_hp + heal_amount, self.max_hp)
+                print(f"Воля использована! HP: {self.current_hp}/{self.max_hp}")
 
     def perform_jump(self):
         if self.is_rolling: return 
         if self.on_ground:
-            self.jump()
-            self.jump_count = 1 
+            self.jump(); self.jump_count = 1 
+        elif self.on_wall:
+            self.wall_jump(); self.jump_count = 1
         elif self.abilities['double_jump'] and self.jump_count < 2:
-            self.jump()
-            self.jump_count += 1
+            self.jump(); self.jump_count += 1
             print("Двойной прыжок!")
 
     def jump(self):
         self.direction.y = self.jump_force
         self.on_ground = False
-        # ЭФФЕКТ ПЫЛИ ПРИ ПРЫЖКЕ
         if self.particles_ref:
-            for _ in range(3):
-                Particle(self.rect.midbottom, [self.all_sprites_ref, self.particles_ref], 'dust')
+            for _ in range(3): Particle(self.rect.midbottom, [self.all_sprites_ref, self.particles_ref], 'dust')
+        self.audio_manager.play_sfx('jump')
 
+    def wall_jump(self):
+        self.direction.y = WALL_JUMP_FORCE_Y
+        self.direction.x = -self.wall_direction * (WALL_JUMP_FORCE_X / self.speed)
+        self.pos.x += self.direction.x * 10 
+        self.on_wall = False
+        self.on_ground = False
+        if self.particles_ref:
+            pos = self.rect.midleft if self.wall_direction == 1 else self.rect.midright
+            for _ in range(3): Particle(pos, [self.all_sprites_ref, self.particles_ref], 'dust')
         self.audio_manager.play_sfx('jump')
 
     def perform_roll(self):
@@ -162,31 +215,31 @@ class Player(pygame.sprite.Sprite):
             self.will_charges -= 1
             self.is_dashing = True
             self.dash_timer = DASH_DURATION
-            self.dash_echo_timer = 0 # Сброс таймера эха
+            self.dash_echo_timer = 0 
             self.direction.y = 0 
             if self.direction.x == 0: self.direction.x = 1 if self.is_facing_right else -1
             self.audio_manager.play_sfx('dash')
-            print(f"Рывок! Осталось воли: {self.will_charges}")
 
     def apply_gravity(self, dt):
         if not self.is_dashing:
             self.direction.y += GRAVITY
-            if self.direction.y > 20: self.direction.y = 20
+            if self.on_wall and self.direction.y > 0:
+                if self.direction.y > WALL_SLIDE_SPEED: self.direction.y = WALL_SLIDE_SPEED
+            else:
+                if self.direction.y > 20: self.direction.y = 20
 
     def move(self, dt):
         if self.on_ground: self.on_ground = False 
-        
+        self.on_wall = False 
         speed = self.speed * self.get_speed_modifier()
         if self.is_dashing:
             speed = DASH_SPEED
             if self.direction.x == 0: self.direction.x = 1 if self.is_facing_right else -1
         elif self.is_rolling:
             speed = ROLL_SPEED
-
         self.pos.x += self.direction.x * speed * dt 
         self.rect.x = round(self.pos.x)
         self.collision_check('horizontal')
-
         self.apply_gravity(dt)
         self.pos.y += self.direction.y * 60 * dt 
         self.rect.y = round(self.pos.y) 
@@ -196,61 +249,71 @@ class Player(pygame.sprite.Sprite):
         if direction == 'horizontal':
             for sprite in self.obstacle_sprites:
                 if sprite.rect.colliderect(self.rect):
-                    if self.direction.x > 0: self.rect.right = sprite.rect.left
-                    if self.direction.x < 0: self.rect.left = sprite.rect.right
+                    if self.direction.x > 0: 
+                        self.rect.right = sprite.rect.left
+                        if not self.on_ground and self.direction.y > 0: self.on_wall = True; self.wall_direction = 1
+                    if self.direction.x < 0: 
+                        self.rect.left = sprite.rect.right
+                        if not self.on_ground and self.direction.y > 0: self.on_wall = True; self.wall_direction = -1
                     self.pos.x = self.rect.x 
         if direction == 'vertical':
             for sprite in self.obstacle_sprites:
                 if sprite.rect.colliderect(self.rect):
                     if self.direction.y > 0: 
                         self.rect.bottom = sprite.rect.top
-                        self.on_ground = True
-                        self.jump_count = 0 
+                        self.on_ground = True; self.on_wall = False; self.jump_count = 0 
                     if self.direction.y < 0: 
                         self.rect.top = sprite.rect.bottom
                         self.direction.y = 0 
                     if not self.is_dashing: self.direction.y = 0 
                     self.pos.y = self.rect.y 
 
-    def get_damage(self):
+    def get_damage(self, amount=1, source='enemy'):
         if not self.is_invincible_after_hit and not self.invincible:
-            self.current_hp -= 1 
+            final_damage = amount
+            
+            if source == 'enemy':
+                defense_mod = self.debuff_manager.get_debuff_modifier('defense_down')
+                if defense_mod > 1.0: final_damage = 2 
+            
+            # [GDD] БРОНЯ ПУСТОТЫ (Шанс блока 30%)
+            has_armor = self.inventory.get_item_by_name("Броня Пустоты")
+            if has_armor:
+                if random.random() < 0.3:
+                    print("БРОНЯ ЗАБЛОКИРОВАЛА УРОН!")
+                    self.audio_manager.play_sfx('collect') 
+                    return 
+
+            self.current_hp -= final_damage
             self.is_invincible_after_hit = True
             self.hit_timer = INVULNERABILITY_DURATION
             self.audio_manager.play_sfx('hit')
-            print(f"Урон получен! HP: {self.current_hp}/{self.max_hp}")
+            print(f"Урон ({source}): {final_damage}. HP: {self.current_hp}/{self.max_hp}")
             if self.current_hp <= 0: self.die()
 
     def attack(self):
         if not self.is_attacking and not self.is_dashing and not self.is_rolling:
             self.is_attacking = True
-            self.attack_timer = ATTACK_COOLDOWN
+            weapon = self.current_weapon
+            self.attack_timer = weapon.cooldown
             direction = 1 if self.is_facing_right else -1
-            Attack(self.rect, direction, [self.all_sprites_ref, self.attack_sprites_ref], self.get_base_damage())
+            total_damage = self.get_base_damage() * weapon.get_damage_modifier()
+            Attack(self.rect, direction, [self.all_sprites_ref, self.attack_sprites_ref], 
+                   total_damage, ATTACK_DURATION, weapon.range_size, weapon.color)
             self.audio_manager.play_sfx('attack')
             
     def handle_timers(self, dt):
         if self.is_dashing:
             self.dash_timer -= dt
-            
-            # СОЗДАНИЕ ЭХА (каждые 0.05 сек)
             self.dash_echo_timer -= dt
             if self.dash_echo_timer <= 0:
-                if self.particles_ref:
-                    AfterImage(self, [self.all_sprites_ref, self.particles_ref])
-                self.dash_echo_timer = 0.05 # Частота эха
-
-            if self.dash_timer <= 0:
-                self.is_dashing = False
-                self.direction.x = 0 
+                if self.particles_ref: AfterImage(self, [self.all_sprites_ref, self.particles_ref])
+                self.dash_echo_timer = 0.05 
+            if self.dash_timer <= 0: self.is_dashing = False; self.direction.x = 0 
         
         if self.is_rolling:
             self.roll_timer -= dt
-            if self.roll_timer <= 0:
-                self.is_rolling = False
-                self.invincible = False
-                self.direction.x = 0
-                self.roll_cooldown = ROLL_COOLDOWN
+            if self.roll_timer <= 0: self.is_rolling = False; self.invincible = False; self.direction.x = 0; self.roll_cooldown = ROLL_COOLDOWN
 
         if self.roll_cooldown > 0: self.roll_cooldown -= dt
         if self.is_attacking:
@@ -259,12 +322,23 @@ class Player(pygame.sprite.Sprite):
         if self.is_invincible_after_hit:
             self.hit_timer -= dt * 1000
             if self.hit_timer <= 0: self.is_invincible_after_hit = False
+            
         if self.will_charges < self.will_max_charges:
             self.will_regen_timer += dt
             if self.will_regen_timer >= self.will_regen_cooldown:
-                self.will_charges += 1
-                self.will_regen_timer = 0.0
-                print("Воля восстановлена")
+                self.will_charges += 1; self.will_regen_timer = 0.0; print("Воля восстановлена (авто)")
+                
+        if self.debuff_manager.is_debuff_active('Хаос магии'):
+            self.dot_timer_chaos += dt
+            if self.dot_timer_chaos >= 30.0: 
+                self.current_hp = max(0, self.current_hp - 1); self.dot_timer_chaos = 0.0
+                if self.current_hp <= 0: self.die()
+                
+        if self.debuff_manager.is_debuff_active('Неисцелимая рана'):
+            self.dot_timer_bleed += dt
+            if self.dot_timer_bleed >= 5.0: 
+                self.current_hp = max(0, self.current_hp - 1); self.dot_timer_bleed = 0.0
+                if self.current_hp <= 0: self.die()
 
     def check_interaction(self):
         for sprite in self.all_sprites_ref:
@@ -279,31 +353,24 @@ class Player(pygame.sprite.Sprite):
                         sprite.interact(self) 
                     return
 
-    def use_first_consumable(self):
-        if self.inventory.items: self.use_consumable(self.inventory.items[0].name) 
-        else: print("Инвентарь пуст.")
-
-    def use_consumable(self, item_name):
-        item_to_use = self.inventory.get_item_by_name(item_name) 
-        if item_to_use:
-            if item_to_use.effect == 'Heal_1_Candle':
-                if self.current_hp < self.max_hp:
-                    self.current_hp = min(self.current_hp + 2, self.max_hp)
-                    print(f"HP: {self.current_hp}")
-                else: return False
-            elif item_to_use.effect == 'Souls_50': self.souls += 50
-            self.inventory.remove_item(item_to_use)
-            return True
-        return False
-
     def apply_artifact_buffs(self):
         self.base_damage = ATTACK_DAMAGE + (self.damage_level * DAMAGE_BONUS_PER_LEVEL)
         extra = self.hp_level * HP_BONUS_PER_LEVEL
         buffs = self.inventory.get_active_buffs()
         extra += buffs.get('hp_max', 0)
-        self.candle_amount = STARTING_CANDLES + extra
+        
+        damage_mod = self.debuff_manager.get_debuff_modifier('damage_up')
+        self.base_damage *= damage_mod
+
+        hp_penalty = 0
+        if self.debuff_manager.is_debuff_active('Мёртвая земля'): hp_penalty += 3
+        if self.debuff_manager.is_debuff_active('Ледяное одиночество'): hp_penalty += 5
+        if self.debuff_manager.is_debuff_active('Проклятие храма'): hp_penalty += 4
+        
+        self.candle_amount = max(1, STARTING_CANDLES + extra - hp_penalty)
         self.max_hp = self.candle_amount * HITS_PER_CANDLE 
         self.current_hp = min(self.current_hp, self.max_hp)
+        
         if 'damage_up' in buffs: self.base_damage *= (1 + buffs['damage_up'])
 
     def get_base_damage(self): return self.base_damage
@@ -316,18 +383,26 @@ class Player(pygame.sprite.Sprite):
         if not (self.is_dashing or self.is_rolling):
             if self.direction.x > 0: self.is_facing_right = True
             elif self.direction.x < 0: self.is_facing_right = False
-        
         self.get_status() 
         self.input()
         self.move(dt)
         self.animate(dt) 
         self.flicker() 
-    
+        
     def get_save_data(self):
-        return {'pos_x': self.rect.x, 'pos_y': self.rect.y, 'souls': self.souls, 'coins': self.coins, 'damage_level': self.damage_level, 'hp_level': self.hp_level, 'abilities': self.abilities}
+        return {
+            'pos_x': self.rect.x, 'pos_y': self.rect.y, 
+            'souls': self.souls, 'coins': self.coins, 
+            'damage_level': self.damage_level, 'hp_level': self.hp_level, 
+            'abilities': self.abilities,
+            'saved_npcs_count': self.saved_npcs_count,
+            'world_state': self.world_state
+        }
 
     def load_save_data(self, data):
         self.rect.x = data.get('pos_x', 200); self.rect.y = data.get('pos_y', 500)
         self.souls = data.get('souls', 0); self.coins = data.get('coins', 0)
         self.damage_level = data.get('damage_level', 0); self.hp_level = data.get('hp_level', 0)
         self.abilities = data.get('abilities', {'double_jump': False, 'dash': False})
+        self.saved_npcs_count = data.get('saved_npcs_count', 0)
+        self.world_state = data.get('world_state', [])

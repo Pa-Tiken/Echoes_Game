@@ -1,29 +1,31 @@
-# src/attack.py
+# src/systems/attack.py
 import pygame
 from src.core.settings import *
 
 class Attack(pygame.sprite.Sprite):
-    def __init__(self, player_rect, direction, groups, damage):
+    def __init__(self, player_rect, direction, groups, damage, duration, size, color):
         super().__init__(groups)
         
-        # Используем переменные из settings.py (теперь они там есть)
-        self.image = pygame.Surface((ATTACK_RANGE_X, ATTACK_RANGE_Y))
-        self.image.fill('red')
-        self.image.set_alpha(100) 
+        # [GDD] Размер и цвет зависят от типа оружия
+        self.image = pygame.Surface(size)
+        self.image.fill(color)
+        self.image.set_alpha(150) 
         
         self.rect = self.image.get_rect()
         
-        # Позиционирование
+        # Позиционирование с учетом размера оружия
         if direction == 1: 
             self.rect.midleft = player_rect.midright
+            # Небольшая коррекция, чтобы хитбокс не "висел" далеко, если оружие короткое
+            self.rect.x -= 10 
         else: 
             self.rect.midright = player_rect.midleft
+            self.rect.x += 10
             
         self.damage = damage
-        self.timer = ATTACK_DURATION # Инициализируем таймер
+        self.timer = duration
         
     def update(self, dt):
-        # Используем self.timer, а не self.lifetime
         self.timer -= dt
         if self.timer <= 0:
             self.kill()
