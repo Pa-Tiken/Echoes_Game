@@ -6,7 +6,7 @@ import os
 from src.core.settings import *
 from src.entities.player import Player
 from src.ui.ui import UI 
-from src.ui.ui_menus import LevelUpMenu, MainMenu
+from src.ui.ui_menus import LevelUpMenu, MainMenu, ShopMenu
 from src.systems.debuffs import DebuffManager
 from src.entities.npc import ForgottenNPC, Vendor
 from src.systems.progression import ProgressionManager
@@ -17,7 +17,7 @@ from src.entities.enemy import Enemy
 from src.entities.boss import Boss 
 from src.items.item import Item, Pickup 
 from src.systems.particles import Particle 
-from src.world.background import Background # НОВЫЙ ИМПОРТ
+from src.world.background import Background 
 from src.systems.audio import AudioManager
 
 class Tile(pygame.sprite.Sprite):
@@ -48,7 +48,7 @@ class Game:
         self.debuff_manager = DebuffManager()
         self.audio_manager = AudioManager()
         self.ui = UI(self.screen) 
-        self.background = Background() # Инициализация фона
+        self.background = Background()
         
         self.game_state = 'main_menu' 
         self.main_menu = MainMenu()
@@ -61,6 +61,10 @@ class Game:
         self.progression_manager = None 
         self.levelup_menu = None 
         self.current_level_obj = None 
+        
+        # НОВЫЕ ПЕРЕМЕННЫЕ
+        self.shop_menu = None
+        self.active_npc = None
 
     def start_new_game(self):
         self.all_sprites.empty()
@@ -109,10 +113,7 @@ class Game:
         self.particles.empty()
         saved_data = self.player.get_save_data()
         self.current_level_obj = Level(self, target_level_name)
-
-        # СМЕНА МУЗЫКИ
         self.audio_manager.play_music(target_level_name)
-
         self.player.load_save_data(saved_data)
         self.progression_manager.player = self.player
         self.levelup_menu = LevelUpMenu(self.player, self.progression_manager)
@@ -153,6 +154,7 @@ class Game:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT: pygame.quit(); sys.exit()
 
+                # --- ГЛАВНОЕ МЕНЮ ---
                 if self.game_state == 'main_menu':
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_UP or event.key == pygame.K_w: self.main_menu.navigate('up')
@@ -164,33 +166,88 @@ class Game:
                             elif action == 'Выход': pygame.quit(); sys.exit()
                     continue 
 
-                # VICTORY (НОВОЕ СОСТОЯНИЕ)
-                if self.game_state == 'victory':
+                # --- МАГАЗИН ---
+                if self.game_state == 'shop':
                     if event.type == pygame.KEYDOWN:
-                        if event.key == pygame.K_ESCAPE:
-                            self.game_state = 'main_menu'
-                            self.main_menu = MainMenu()
+                        if event.key == pygame.K_UP: self.shop_menu.navigate('up')
+                        elif event.key == pygame.K_DOWN: self.shop_menu.navigate('down')
+                        elif event.key == pygame.K_RETURN:
+                            result = self.shop_menu.select()
+                            if result == 'exit':
+                                self.game_state = 'play'
+                            else:
+                                print(result)
+                        elif event.key == pygame.K_ESCAPE:
+                            self.game_state = 'play'
                     continue
 
+                # --- ДИАЛОГ ВЫБОРА (NPC) ---
+                if self.game_state == 'dialogue_choice':
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_e: # ПОМОЧЬ
+                            lines = self.active_npc.make_choice('help')
+                            self.start_dialogue(self.active_npc.name, lines)
+                        elif event.key == pygame.K_q or event.key == pygame.K_ESCAPE: # ИГНОРИРОВАТЬ
+                            lines = self.active_npc.make_choice('ignore')
+                            self.start_dialogue(self.active_npc.name, lines)
+                    continue
+
+                # --- ДИАЛОГ ---
                 if self.game_state == 'dialogue':
                     if event.type == pygame.KEYDOWN:
-                        if event.key == pygame.K_SPACE or event.key == pygame.K_RETURN or event.key == pygame.K_e:
+                        if event.key == pygame.K_SPACE or event.key == pygame.K_RETURN:
                             self.current_dialogue_index += 1
                             if self.current_dialogue_index >= len(self.current_dialogue_lines):
+                                if self.active_npc and hasattr(self.active_npc, 'state') and self.active_npc.state == 'completed':
+                                     self.active_npc.kill()
                                 self.game_state = 'play'
+                                self.active_npc = None
                     continue
+
+                # --- ИГРОВОЙ ПРОЦЕСС ---
+                if self.game_state == 'play':
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_TAB or event.key == pygame.K_i:
+                             self.game_state = 'pause'
+
+                        if event.key == pygame.K_SPACE: self.player.perform_jump()
+                        
+                        # ВЗАИМОДЕЙСТВИЕ
+                        if event.key == pygame.K_e:
+                            for sprite in self.all_sprites:
+                                if isinstance(sprite, (Vendor, ForgottenNPC)):
+                                    dist = (pygame.math.Vector2(sprite.rect.center) - self.player.pos).length()
+                                    if dist < 80:
+                                        self.active_npc = sprite
+                                        
+                                        if isinstance(sprite, Vendor):
+                                            self.shop_menu = ShopMenu(self.player, sprite)
+                                            self.game_state = 'shop'
+                                        
+                                        elif isinstance(sprite, ForgottenNPC):
+                                            if sprite.state == 'completed':
+                                                self.start_dialogue(sprite.name, ["(Здесь только эхо света...)"])
+                                            elif sprite.state == 'quest_active':
+                                                lines = sprite.check_quest_completion(self.player)
+                                                self.start_dialogue(sprite.name, lines)
+                                            elif sprite.state == 'idle' or sprite.state == 'ignored':
+                                                self.game_state = 'dialogue_choice'
+                                        break
+
+                        if event.key == pygame.K_ESCAPE:
+                            self.game_state = 'main_menu'; self.main_menu = MainMenu() 
+
+                if self.game_state == 'pause':
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_TAB or event.key == pygame.K_i or event.key == pygame.K_ESCAPE:
+                            self.game_state = 'play'
 
                 if self.game_state == 'game_over':
                     if event.type == pygame.KEYDOWN and event.key == pygame.K_r: self.respawn_player()
-                    continue
 
-                if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_TAB or event.key == pygame.K_i:
-                        if self.game_state == 'play': self.game_state = 'pause'
-                        elif self.game_state == 'pause': self.game_state = 'play'
-                    if event.key == pygame.K_ESCAPE:
-                        if self.game_state == 'play':
-                            self.game_state = 'main_menu'; self.main_menu = MainMenu() 
+                if self.game_state == 'victory':
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                         self.game_state = 'main_menu'; self.main_menu = MainMenu()
 
                 if self.game_state == 'levelup':
                     if event.type == pygame.KEYDOWN:
@@ -199,58 +256,19 @@ class Game:
                         elif event.key == pygame.K_RETURN:
                             if self.levelup_menu.select(): self.game_state = 'play'
                         elif event.key == pygame.K_ESCAPE: self.game_state = 'play'
-                    continue
 
-                if self.game_state == 'play':
-                    if event.type == pygame.KEYDOWN:
-                        if event.key == pygame.K_SPACE: self.player.perform_jump()
-                        
-                        if event.key == pygame.K_e:
-                            for sprite in self.all_sprites:
-                                if isinstance(sprite, (Vendor, ForgottenNPC)):
-                                    dist_x = abs(sprite.rect.centerx - self.player.rect.centerx)
-                                    if dist_x < 50:
-                                        if isinstance(sprite, Vendor):
-                                            if not sprite.is_interacting:
-                                                name, lines = sprite.start_interaction()
-                                                self.start_dialogue(name, lines) 
-                                            else: sprite.end_interaction()
-                                        elif isinstance(sprite, ForgottenNPC):
-                                            name, lines = sprite.interact(self.player)
-                                            self.start_dialogue(name, lines) 
-                                        break 
-
-                            hit_checkpoint = pygame.sprite.spritecollideany(self.player, self.checkpoints)
-                            if hit_checkpoint:
-                                hit_checkpoint.activate()
-                                self.player.current_hp = self.player.max_hp 
-                                self.save_game()
-                                self.game_state = 'levelup' 
-
-                            for sprite in self.all_sprites:
-                                if isinstance(sprite, Vendor) and sprite.is_interacting:
-                                    msg = None
-                                    if event.key == pygame.K_1: msg = sprite.buy_item(1)
-                                    elif event.key == pygame.K_2: msg = sprite.buy_item(2)
-                                    elif event.key == pygame.K_3: msg = sprite.buy_item(3)
-                                    elif event.key == pygame.K_9: sprite.end_interaction()
-                                    if msg: self.start_dialogue("Торговец", [msg]) 
-
+            # --- ОТРИСОВКА ---
             if self.game_state == 'main_menu':
                 self.main_menu.draw()
 
-            elif self.game_state == 'victory': # ОТРИСОВКА ПОБЕДЫ
-                self.screen.fill('white') # Фон подложки
+            elif self.game_state == 'victory':
+                self.screen.fill('white')
                 self.ui.display_victory()
             
-            elif self.game_state in ['play', 'pause', 'levelup', 'game_over', 'dialogue']:
+            elif self.game_state in ['play', 'pause', 'levelup', 'game_over', 'dialogue', 'shop', 'dialogue_choice']:
                 self.screen.fill(COLOR_BG)
-                
-                # --- ОТРИСОВКА ФОНА (Только если игра активна) ---
-                # Получаем смещение камеры для параллакса
                 camera_offset = self.all_sprites.offset
                 self.background.draw(camera_offset)
-                # -------------------------------------------------
                 
                 if self.game_state == 'play':
                     self.current_level_obj.run()
@@ -266,11 +284,8 @@ class Game:
                     
                     hit_pickups = pygame.sprite.spritecollide(self.player, self.pickups, True) 
                     for pickup in hit_pickups:
-
-                        # ПРОВЕРКА ПОБЕДЫ
                         if pickup.item_data.effect == 'WIN_GAME':
                             self.game_state = 'victory'
-                            print("ПОБЕДА!")
                         if pickup.item_type == 'ability':
                             ab = pickup.item_data.effect.split(':')[1]
                             self.player.abilities[ab] = True
@@ -284,6 +299,11 @@ class Game:
                             target.take_damage(attack.damage)
                             self.create_hit_particles(target.rect.center) 
                             attack.kill()
+                    
+                    # Проверка таймера игнорирования для активного NPC
+                    for sprite in self.all_sprites:
+                        if isinstance(sprite, ForgottenNPC):
+                            sprite.update(dt)
 
                 if self.player:
                     self.all_sprites.custom_draw(self.player)
@@ -298,6 +318,26 @@ class Game:
                 if self.game_state == 'pause': self.ui.display_inventory(self.player)
                 elif self.game_state == 'levelup': self.levelup_menu.draw()
                 elif self.game_state == 'game_over': self.ui.display_game_over()
+                elif self.game_state == 'shop': self.shop_menu.draw()
+                
+                elif self.game_state == 'dialogue_choice':
+                    # Отрисовка окна выбора
+                    overlay = pygame.Surface((SCREEN_WIDTH, 200))
+                    overlay.fill('black'); overlay.set_alpha(200)
+                    rect = overlay.get_rect(bottom=SCREEN_HEIGHT)
+                    self.screen.blit(overlay, rect)
+                    
+                    name_surf = self.ui.font.render(self.active_npc.name, True, 'purple')
+                    self.screen.blit(name_surf, (50, rect.top + 20))
+                    
+                    text_surf = self.ui.dialogue_font.render("Как поступить?", True, 'white')
+                    self.screen.blit(text_surf, (50, rect.top + 60))
+                    
+                    opt1 = self.ui.font.render("[E] Помочь вспомнить", True, 'gold')
+                    opt2 = self.ui.font.render("[Q] Пройти мимо", True, 'gray')
+                    self.screen.blit(opt1, (50, rect.top + 110))
+                    self.screen.blit(opt2, (450, rect.top + 110))
+                
                 elif self.game_state == 'dialogue':
                     if self.current_dialogue_index < len(self.current_dialogue_lines):
                         text = self.current_dialogue_lines[self.current_dialogue_index]

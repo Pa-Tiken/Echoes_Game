@@ -1,4 +1,4 @@
-# src/ui.py
+# src/ui/ui.py
 import pygame
 from src.core.settings import *
 
@@ -8,9 +8,9 @@ class UI:
         self.font = pygame.font.Font(UI_FONT, UI_FONT_SIZE)
         self.small_font = pygame.font.Font(UI_FONT, 18)
         self.large_font = pygame.font.Font(UI_FONT, 60)
-        self.dialogue_font = pygame.font.Font(UI_FONT, 28) # Шрифт покрупнее для текста
+        self.dialogue_font = pygame.font.Font(UI_FONT, 28) 
 
-        # Графика свечей и воли (как раньше)
+        # Графика ресурсов
         self.candle_full = pygame.Surface((32, 32)); self.candle_full.fill(UI_CANDLE_FULL)
         self.candle_dim = pygame.Surface((32, 32)); self.candle_dim.fill(UI_CANDLE_DIM)
         pygame.draw.rect(self.candle_dim, 'black', (12, 12, 8, 8)) 
@@ -19,33 +19,26 @@ class UI:
         self.will_full = pygame.Surface((16, 16)); self.will_full.fill(UI_WILL_FULL)
         self.will_empty = pygame.Surface((16, 16)); self.will_empty.fill(UI_WILL_EMPTY)
 
-    # --- НОВЫЙ МЕТОД: ОТРИСОВКА ДИАЛОГА ---
     def display_dialogue_box(self, name, text):
-        # 1. Рамка снизу экрана
         rect_height = UI_DIALOGUE_HEIGHT
         rect_y = SCREEN_HEIGHT - rect_height - 20
         rect = pygame.Rect(50, rect_y, SCREEN_WIDTH - 100, rect_height)
         
-        # Фон (полупрозрачный)
         s = pygame.Surface((rect.width, rect.height))
         s.set_alpha(220)
         s.fill(UI_DIALOGUE_BG_COLOR)
         self.display_surface.blit(s, rect.topleft)
         
-        # Обводка
         pygame.draw.rect(self.display_surface, UI_DIALOGUE_BORDER_COLOR, rect, 3)
         
-        # 2. Имя персонажа (над рамкой)
         name_surf = self.font.render(name, True, UI_SELECTION_COLOR)
         name_bg = name_surf.get_rect(bottomleft=(rect.left, rect.top - 5))
         pygame.draw.rect(self.display_surface, UI_DIALOGUE_BG_COLOR, name_bg.inflate(10, 5))
         self.display_surface.blit(name_surf, name_bg)
         
-        # 3. Текст диалога (с переносом строк пока не заморачиваемся, считаем что влазит)
         text_surf = self.dialogue_font.render(text, True, UI_TEXT_COLOR)
         self.display_surface.blit(text_surf, (rect.left + 20, rect.top + 20))
         
-        # 4. Подсказка "Нажмите пробел"
         hint_surf = self.small_font.render("Пробел ->", True, 'gray')
         self.display_surface.blit(hint_surf, (rect.right - 80, rect.bottom - 30))
 
@@ -74,27 +67,84 @@ class UI:
         # Дебафы
         y_offset = 100
         for debuff in player.debuff_manager.active_debuffs.values():
-            debuff_surf = self.small_font.render(f"{debuff.name}: {int(debuff.duration)}s", True, 'red')
+            debuff_surf = self.small_font.render(f"{debuff.name}", True, 'red')
             self.display_surface.blit(debuff_surf, (20, y_offset))
             y_offset += 25
 
     def display_inventory(self, player):
+        # 1. Затемнение фона
         overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-        overlay.fill('black'); overlay.set_alpha(200)
+        overlay.fill('black'); overlay.set_alpha(230)
         self.display_surface.blit(overlay, (0,0))
         
-        t = self.font.render("ИНВЕНТАРЬ", True, UI_TEXT_COLOR)
-        self.display_surface.blit(t, (SCREEN_WIDTH//2 - t.get_width()//2, 50))
+        # 2. Заголовок
+        title = self.large_font.render("ИНВЕНТАРЬ", True, UI_SELECTION_COLOR)
+        title_rect = title.get_rect(center=(SCREEN_WIDTH // 2, 60))
+        self.display_surface.blit(title, title_rect)
+
+        # 3. Левая колонка: Статистика
+        stats_x = 80
+        stats_y = 150
         
-        y = 100
-        for item in player.inventory.items:
-            s = self.small_font.render(f"- {item.name}: {item.description}", True, 'white')
-            self.display_surface.blit(s, (100, y)); y += 30
+        self.display_surface.blit(self.font.render("СТАТИСТИКА", True, 'white'), (stats_x, stats_y - 40))
         
-        y += 20; self.display_surface.blit(self.font.render("АРТЕФАКТЫ:", True, 'gold'), (100, y)); y += 40
-        for i, slot in enumerate(player.inventory.slots):
-            txt = f"{slot.name} ({slot.description})" if slot else "Пусто"
-            self.display_surface.blit(self.small_font.render(f"Слот {i+1}: {txt}", True, 'white'), (120, y)); y += 30
+        stats = [
+            f"Уровень Урона: {player.damage_level}",
+            f"Базовый Урон: {player.base_damage:.1f}",
+            f"Уровень HP: {player.hp_level}",
+            f"Макс. Свечей: {player.candle_amount}",
+            f"Души: {player.souls}",
+            f"Медяки: {player.coins}"
+        ]
+        
+        for i, text in enumerate(stats):
+            s = self.small_font.render(text, True, 'lightgray')
+            self.display_surface.blit(s, (stats_x, stats_y + i * 30))
+
+        # 4. Центр: Сетка Артефактов (3x3)
+        grid_start_x = SCREEN_WIDTH // 2 - (3 * UI_ITEM_BOX_SIZE + 2 * UI_PADDING) // 2
+        grid_start_y = 180
+        
+        self.display_surface.blit(self.font.render("АРТЕФАКТЫ", True, 'gold'), (grid_start_x, grid_start_y - 40))
+
+        for i in range(9): # 9 слотов
+            row = i // 3
+            col = i % 3
+            x = grid_start_x + col * (UI_ITEM_BOX_SIZE + UI_PADDING)
+            y = grid_start_y + row * (UI_ITEM_BOX_SIZE + UI_PADDING)
+            
+            # Рамка
+            rect = pygame.Rect(x, y, UI_ITEM_BOX_SIZE, UI_ITEM_BOX_SIZE)
+            pygame.draw.rect(self.display_surface, UI_SLOT_BG, rect)
+            pygame.draw.rect(self.display_surface, UI_BORDER_COLOR, rect, 2)
+            
+            # Предмет
+            item = player.inventory.slots[i]
+            if item:
+                # Иконка
+                pygame.draw.rect(self.display_surface, 'purple', rect.inflate(-10, -10))
+                # Текст
+                name_surf = self.small_font.render(item.name[:9], True, 'white')
+                self.display_surface.blit(name_surf, (rect.x + 5, rect.y + 5))
+            else:
+                # Пустой слот
+                pass
+
+        # 5. Правая колонка: Расходники
+        list_x = grid_start_x + 3 * (UI_ITEM_BOX_SIZE + UI_PADDING) + 50
+        list_y = 180
+        self.display_surface.blit(self.font.render("ПРЕДМЕТЫ", True, 'cyan'), (list_x, list_y - 40))
+        
+        if not player.inventory.items:
+            self.display_surface.blit(self.small_font.render("(Пусто)", True, 'gray'), (list_x, list_y))
+        else:
+            for i, item in enumerate(player.inventory.items):
+                item_text = self.small_font.render(f"- {item.name}", True, UI_TEXT_COLOR)
+                self.display_surface.blit(item_text, (list_x, list_y + i * 25))
+        
+        # Подсказка
+        hint = self.small_font.render("TAB - Закрыть | R - Использовать расходник", True, 'gray')
+        self.display_surface.blit(hint, (SCREEN_WIDTH // 2 - hint.get_width() // 2, SCREEN_HEIGHT - 50))
 
     def show_boss_health(self, boss):
         if boss and boss.is_alive:
@@ -117,20 +167,16 @@ class UI:
         h = self.font.render("Нажмите R для возрождения", True, 'white')
         self.display_surface.blit(h, (SCREEN_WIDTH//2 - h.get_width()//2, SCREEN_HEIGHT//2 + 20))
 
-        # Добавьте этот метод в класс UI
     def display_victory(self):
-        # Затемнение
         overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-        overlay.fill('white') # Белая вспышка или светлый фон
+        overlay.fill('white') 
         overlay.set_alpha(200)
         self.display_surface.blit(overlay, (0,0))
         
-        # Текст
         t1 = self.large_font.render("DEMO COMPLETED", True, 'gold')
         t2 = self.font.render("Спасибо за игру!", True, 'black')
         t3 = self.small_font.render("Нажмите ESC для выхода в меню", True, '#333333')
         
-        # Центрируем
         r1 = t1.get_rect(center=(SCREEN_WIDTH//2, SCREEN_HEIGHT//2 - 50))
         r2 = t2.get_rect(center=(SCREEN_WIDTH//2, SCREEN_HEIGHT//2 + 20))
         r3 = t3.get_rect(center=(SCREEN_WIDTH//2, SCREEN_HEIGHT//2 + 60))
