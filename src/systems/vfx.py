@@ -3,122 +3,128 @@ import pygame
 from src.core.settings import *
 
 class VFXManager:
-    """Менеджер освещения и полноэкранных эффектов."""
     def __init__(self):
         self.display_surface = pygame.display.get_surface()
-        
-        # Поверхность "тьмы" (заполняется полупрозрачным цветом)
+        # Поверхность тьмы (на весь экран)
         self.darkness = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-        self.darkness.fill((50, 50, 60)) 
+        # [ИЗМЕНЕНИЕ] Стартовый цвет сделал светлее (было 50 -> стало 150)
+        self.darkness.fill((150, 150, 160)) 
         
-        # Переменные для Fade In/Out (переходы между уровнями)
+        # Переменные для затухания экрана
         self.fade_surf = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.fade_surf.fill('black')
         self.fade_alpha = 0
-        self.fade_speed = 300  
-        self.fade_state = None # 'in', 'out', 'complete_out'
+        self.fade_speed = 300
+        self.fade_state = None 
         
-        # Кэш изображений света разных размеров
         self.lights = {}
         self.generate_lights()
         
-        # Переменные для пульсации света
         self.pulse_value = 0
         self.pulse_dir = 1
 
     def generate_lights(self):
-        """Предварительная генерация текстур света (круги с градиентом альфа-канала)."""
         sizes = [100, 200, 300, 400, 600, 800]
         for size in sizes:
             surf = pygame.Surface((size, size), pygame.SRCALPHA)
+            
             radius = size // 2
             center = (radius, radius)
+            surf.fill((0,0,0)) 
             
-            # Рисуем круги от центра к краю с уменьшающейся прозрачностью
-            for i in range(radius, 0, -1):
-                alpha = int(255 * (1 - i / radius)) # Чем ближе к центру, тем прозрачнее (чтобы "вырезать" тьму)
-                # В режиме BLEND_RGBA_SUB мы будем вычитать цвет из тьмы
-                # Но здесь мы используем более простой подход: рисуем "дырку"
-                # Более продвинутый способ: использовать BLEND_RGBA_MIN или special_flags
-                pass 
-            
-            # Упрощенная генерация: белый круг с градиентом
-            # Для простоты прототипа используем готовую логику draw_light в update
-            self.lights[size] = surf # Заглушка, реальное рисование в draw_light
+            for r in range(radius, 0, -2):
+                alpha = int(255 * (1 - (r / radius) ** 0.5))
+                color = (alpha, alpha, alpha) 
+                pygame.draw.circle(surf, color, center, r)
+                
+            self.lights[size] = surf
 
-    def start_fade(self, direction):
-        """Запуск перехода (in - из черного, out - в черный)."""
+    def get_light_surf(self, radius):
+        # Находим ближайший размер текстуры света
+        closest_size = min(self.lights.keys(), key=lambda x: abs(x - radius*2))
+        image = self.lights[closest_size]
+        # Если нужно, масштабируем
+        if closest_size != radius * 2:
+            image = pygame.transform.scale(image, (radius*2, radius*2))
+        return image
+
+    def draw_light(self, pos, radius, color=None):
+        light_surf = self.get_light_surf(radius)
+        rect = light_surf.get_rect(center=pos)
+        # Добавляем свет на поверхность тьмы (осветляем её)
+        self.darkness.blit(light_surf, rect, special_flags=pygame.BLEND_ADD)
+
+    def start_fade(self, direction='out'):
         self.fade_state = direction
-        if direction == 'in': self.fade_alpha = 255
-        else: self.fade_alpha = 0
-
-    def draw_light(self, pos, radius):
-        """Рисует 'свет' на поверхности тьмы (вырезает круг)."""
-        # Используем режим смешивания для "вычитания" тьмы или рисования света
-        # Самый простой способ: нарисовать круг цветом (0,0,0,0) с режимом BLEND_RGBA_MIN или подобным
-        # Но pygame.draw.circle не поддерживает градиенты альфы.
-        
-        # Мы просто рисуем круг цвета (0,0,0,0) - полностью прозрачный, чтобы сквозь тьму было видно игру.
-        # Но чтобы было мягко, нужно использовать текстуру.
-        
-        # ХАК ДЛЯ ПРОТОТИПА: Рисуем круг с special_flags=pygame.BLEND_RGBA_SUB
-        # Вычитаем из "тьмы" цвет (50,50,50), делая это место прозрачным
-        pygame.draw.circle(self.darkness, (60, 60, 60), pos, radius)
+        self.fade_alpha = 255 if direction == 'in' else 0
 
     def update(self, dt):
-        """Обновление пульсации и фейдов."""
         # Пульсация
         self.pulse_value += dt * 2 * self.pulse_dir
         if self.pulse_value > 1: self.pulse_dir = -1
         elif self.pulse_value < 0: self.pulse_dir = 1
-        
-        # Фейд
+
+        # Фейд (затемнение/осветление при переходе)
         if self.fade_state == 'out':
             self.fade_alpha += self.fade_speed * dt
             if self.fade_alpha >= 255:
                 self.fade_alpha = 255
-                self.fade_state = 'complete_out' # Сигнал для Game сменить уровень
+                self.fade_state = 'complete_out'
         elif self.fade_state == 'in':
             self.fade_alpha -= self.fade_speed * dt
             if self.fade_alpha <= 0:
                 self.fade_alpha = 0
                 self.fade_state = None
 
+    def draw_fade(self):
+        if self.fade_alpha > 0:
+            self.fade_surf.set_alpha(int(self.fade_alpha))
+            self.display_surface.blit(self.fade_surf, (0, 0))
+
     def draw(self, game):
-        """Отрисовка тьмы и источников света."""
-        # 1. Заливаем экран "тьмой" (Ambient Light)
-        ambient = (50, 50, 60)
+        # --- НАСТРОЙКИ ЯРКОСТИ (AMBIENT) ---
+        # Было: (100, 100, 110) -> Стало: (180, 180, 190)
+        # Чем ближе к 255, тем светлее игра.
+        # Чем ближе к 0, тем темнее.
+        ambient = (180, 180, 190) 
+        
         if game.current_level_obj and 'boss' in game.current_level_obj.level_name:
-            ambient = (50, 50, 70) # Чуть другое освещение на боссах
+            # На боссах делаем чуть темнее для атмосферы (было 50 -> стало 120)
+            ambient = (120, 120, 140) 
+            
         self.darkness.fill(ambient)
 
         camera_offset = game.all_sprites.offset
 
-        # 2. Рисуем источники света (вырезаем тьму)
-        # Свет ИГРОКА
+        # 1. Свет ИГРОКА
         if game.player:
-            # Радиус зависит от HP
             base_radius = 250 + (game.player.current_hp / game.player.max_hp) * 100
             pulse_radius = base_radius + self.pulse_value * 20
             screen_pos = game.player.rect.center - camera_offset
             self.draw_light(screen_pos, int(pulse_radius))
 
-        # Свет СНАРЯДОВ
+        # 2. Свет СНАРЯДОВ
         for sprite in game.all_sprites:
             if isinstance(sprite, pygame.sprite.Sprite) and hasattr(sprite, 'owner_type'):
                 screen_pos = sprite.rect.center - camera_offset
                 self.draw_light(screen_pos, 60)
 
-        # Свет ЧЕКПОИНТОВ
+        # 3. Свет ЧЕКПОИНТОВ
         for cp in game.checkpoints:
             if cp.active:
                 screen_pos = cp.rect.center - camera_offset
                 self.draw_light(screen_pos, 200)
 
-        # 3. Накладываем тьму на экран (с режимом умножения для атмосферы)
-        self.display_surface.blit(self.darkness, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        # 4. Свет ВРАГОВ
+        for enemy in game.enemies:
+            if enemy.is_alive:
+                screen_pos = enemy.rect.center - camera_offset
+                self.draw_light(screen_pos, 80)
+
+        # Наложение слоя освещения на экран
+        # Используется BLEND_MULT: Белый (255) оставляет пиксели как есть, Черный (0) делает их черными.
+        # Серый (180) делает их чуть темнее, но все видно.
+        self.display_surface.blit(self.darkness, (0, 0), special_flags=pygame.BLEND_MULT)
         
-        # 4. Рисуем Fade эффект (если активен)
-        if self.fade_state:
-            self.fade_surf.set_alpha(int(self.fade_alpha))
-            self.display_surface.blit(self.fade_surf, (0, 0))
+        # Отрисовка черного перехода (если есть)
+        self.draw_fade()
