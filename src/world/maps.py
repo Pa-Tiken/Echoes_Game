@@ -1,95 +1,137 @@
 # src/world/maps.py
 from src.core.settings import TILE_SIZE
 
-# ХАБ: Центральная комната
+# ОБОЗНАЧЕНИЯ:
+# X - Стена/Пол
+# P - Игрок (Точка входа)
+# E - Враг (Наземный)
+# F - Враг (Летающий)
+# B - Босс (Переход)
+# C - Чекпоинт
+# T - Торговец
+# M - NPC
+# I - Предмет
+# S - Шипы
+# H - Выход в Хаб
+# 1, 2, 3 - Переходы
+
 LEVELS = {
+    # --- ХАБ ---
     'hall_hub': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                  F               X', 
-        'X  1                            3  X', 
-        'X XXX      T   P  C       XXX      X', # <--- ДОБАВИЛ 'P' СЮДА (Рядом с Торговцем и Чекпоинтом)
-        'X      XXXXXXXXXXXXXX              X',
-        'X              2                   X', 
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                                      X',
+        'X                                      X',
+        'X              F                       X',
+        'X            XXXXX                     X',
+        'X           X     X                    X',
+        'X   1      X       X       3           X',
+        'X XXXXX    T   P   C     XXXXX         X', 
+        'X      X XXXXXXXXXXXXXXX X             X',
+        'X      X               X X             X',
+        'X              2                       X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
     
-    # --- ВЕТКА 1: ХРАМ (Музыкант, Воин) ---
+    # --- УРОВЕНЬ 1: ХРАМ ---
     'level_1': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                                                      X',
-        'H         I                          M                 B', 
-        'XXXXX    XXX                        XXX              XXX',
-        'X                  E       E                XXX        X', 
-        'X               XXXXXXX  XXXXXXX                       X',
-        'X    P                                                 X', 
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                                                              X',
+        'H                                                              B', 
+        'XXXXX                                                       XXXX',
+        'X       E                                                      X',
+        'X     XXXXX                                            XXXX    X',
+        'X               F                                              X',
+        'X            XXXXXXX                            XXXX           X',
+        'X                                          E                   X',
+        'X    P                  S               XXXXXXX                X',
+        'X  XXXXX    XXXXX     XXXXX                                    X',
+        'X                                   F              M           X', 
+        'X                         E      XXXXXXX         XXXXX         X',
+        'X                       XXXXX    X                             X',
+        'X           I                    X                             X', 
+        'X         XXXXX                  X                             X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
+
     'boss_arena_1': [
-        'XXXXXXXXXXXXXXXXXXXX',
-        'X                  X',
-        'X                  X',
-        'X         B        X', 
-        'X                  X',
-        'X P                X', 
-        '1                  X', 
-        'XXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                          X',
+        'X                          X',
+        'X         B                X', 
+        'X                          X',
+        'X P                        X', 
+        '1                          X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
-    # --- ВЕТКА 2: ПОДЗЕМЕЛЬЕ (Солдат, Хранитель) ---
+    # --- УРОВЕНЬ 2: ПОДЗЕМЕЛЬЕ ---
     'level_2': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X H                                                    X',
-        'X XXX                                                  X',
-        'X            E               I                         B', 
-        'X          XXXXX            XXX                      XXX',
-        'X                                                      X',
-        'X   P               M                       XXX        X', 
-        'X XXXXX            XXX             E                   X',
-        'X                                XXXXX                 X',
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X H                                                X',
+        'X XXX                                              X',
+        'X   X                                              B',
+        'X   X        E       E                             X',
+        'X   XXXXXXXXXXXX   XXXX                            X',
+        'X              X   X            I                  X', 
+        'X   P          X   X    XXXXXXXXXXXXXXXX           X',
+        'X XXXXX        X   X                   X           X',
+        'X       S    E     X        M          X     E     X', 
+        'X      XXXXXXXXXXXXX      XXXXX        XXXXXXXXXXXXX',
+        'X                  X                   X           X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
+
     'boss_arena_2': [
-        'XXXXXXXXXXXXXXXXXXXX',
-        'X                  X',
-        'X         K        X', 
-        'X                  X',
-        'X                  X',
-        'X P                X', 
-        '2                  X', 
-        'XXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                          X',
+        'X         K                X', 
+        'X     X       X      X     X', 
+        'X                          X',
+        'X P                        X', 
+        '2                          X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
-    # --- ВЕТКА 3: САДЫ (Садовник, Пустая Душа) ---
+    # --- УРОВЕНЬ 3: САДЫ ---
     'level_3': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                                                      B', 
-        'X                E       SSS       E                 XXX',
-        'X H     P       XXX     XXXXX     XXX                  X',
-        'X XXX                                        M         X', 
-        'X           I                              XXXXX       X',
-        'X          XXX             F                           X',
-        'X                         XXXX                         X',
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-    ],
-    'boss_arena_3': [
-        'XXXXXXXXXXXXXXXXXXXX',
-        'X                  X',
-        'X         S        X', 
-        'X                  X',
-        'X P                X', 
-        '3                  X', 
-        'XXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXX',
+        'X     B    X', 
+        'X    XXX   X',
+        'X    X X   X',
+        'X    X X   X',
+        'X    X X   X',
+        'X    X X   X',
+        'X    X X   X',
+        'X  F   X   X',
+        'X      X   X',
+        'XXXXXXXX   XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X      F             E           S             X',
+        'X    XXXX     XXXXXXXXXXXX     XXXXX           X',
+        'X      M                                       X', 
+        'X    XXXXX           I                         X',
+        'X                  XXXXX                       X',
+        'X H     P                                      X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
-    # --- ФИНАЛ: СЕРДЦЕ ГОРОДА ---
+    'boss_arena_3': [
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                          X',
+        'X         S                X', 
+        'X                          X',
+        'X   X            X     X   X', 
+        'X P                        X', 
+        '3                          X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+    ],
+
     'final_arena': [
-        'XXXXXXXXXXXXXXXXXXXX',
-        'X                  X',
-        'X                  X',
-        'X         Z        X', 
-        'X                  X',
-        'X   P              X', 
-        'H                  X', 
-        'XXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                              X',
+        'X              Z               X', 
+        'X                              X',
+        'X   P                          X',
+        'H                              X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ]
 }

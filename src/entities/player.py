@@ -8,6 +8,7 @@ from src.core.support import import_folder
 from src.entities.npc import Vendor, ForgottenNPC 
 from src.systems.particles import AfterImage, Particle
 from src.items.weapon import WEAPON_SWORD, WEAPON_DAGGER, WEAPON_AXE
+from src.systems.projectile import Projectile # [ВАЖНО] Импорт
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, obstacle_sprites, all_sprites_ref, attack_sprites_ref, debuff_manager_ref, audio_manager, shake_callback=None):
@@ -42,7 +43,6 @@ class Player(pygame.sprite.Sprite):
         self.speed = PLAYER_SPEED
         self.obstacle_sprites = obstacle_sprites 
         
-        # [ИЗМЕНЕНО] Для отслеживания приземления
         self.on_ground = False
         self.was_on_ground = False 
         
@@ -66,18 +66,22 @@ class Player(pygame.sprite.Sprite):
         self.roll_timer = 0
         self.roll_cooldown = 0
         
-        # Бой
+        # Бой и Урон
         self.is_invincible_after_hit = False
-        self.hit_timer = 0
+        self.hit_timer = 0 
         self.invincible = False 
         self.is_attacking = False
         self.attack_timer = 0
+        self.knockback_timer = 0
+        
+        # [НОВОЕ] Таймер магии
+        self.magic_cooldown_timer = 0
 
         # Game Feel
         self.coyote_timer = 0
         self.jump_buffer_timer = 0
         
-        # [НОВОЕ] Таймеры частиц
+        # Частицы
         self.run_dust_timer = 0
         self.wall_dust_timer = 0
 
@@ -116,6 +120,7 @@ class Player(pygame.sprite.Sprite):
             self.animations[animation] = import_folder(full_path)
 
     def get_status(self):
+        if self.knockback_timer > 0: self.status = 'fall'; return 
         if self.is_dashing: self.status = 'dash'; return
         if self.is_rolling: self.status = 'roll'; return
         if self.is_attacking: self.status = 'attack'; return
@@ -185,8 +190,11 @@ class Player(pygame.sprite.Sprite):
     def flicker(self):
         pass
             
+    def buffer_jump(self):
+        self.jump_buffer_timer = JUMP_BUFFER_TIME
+
     def input(self):
-        if self.is_invincible_after_hit: return
+        if self.knockback_timer > 0: return
 
         keys = pygame.key.get_pressed()
         mouse = pygame.mouse.get_pressed()
@@ -196,10 +204,45 @@ class Player(pygame.sprite.Sprite):
             elif keys[pygame.K_a] or keys[pygame.K_LEFT]: self.direction.x = -1
             else: self.direction.x = 0
             
+            # Атака (ЛКМ или J)
             if mouse[0] or keys[pygame.K_j]: self.attack()
+            
+            # [НОВОЕ] Магия (ПКМ или K)
+            if (mouse[2] or keys[pygame.K_k]) and self.magic_cooldown_timer <= 0:
+                self.shoot_magic()
+
             if keys[pygame.K_z] and self.on_ground and self.roll_cooldown <= 0: self.perform_roll()
-            if keys[pygame.K_SPACE]: self.jump_buffer_timer = JUMP_BUFFER_TIME
             if keys[pygame.K_LSHIFT] and self.abilities['dash']: self.perform_dash()
+
+    # [НОВОЕ] Стрельба магией
+    def shoot_magic(self):
+        if self.will_charges >= MAGIC_COST:
+            self.will_charges -= MAGIC_COST
+            self.magic_cooldown_timer = MAGIC_COOLDOWN
+            
+            # Направление стрельбы
+            direction = pygame.math.Vector2(1, 0) if self.is_facing_right else pygame.math.Vector2(-1, 0)
+            
+            # Урон зависит от базового урона игрока
+            damage = self.base_damage * 1.5 
+            
+            # Группы: projectile добавляем в all_sprites (через ссылку all_sprites_ref)
+            Projectile(
+                pos=self.rect.center, 
+                direction=direction, 
+                groups=[self.all_sprites_ref], # Важно: только в камеру, не во врагов
+                obstacles=self.obstacle_sprites, 
+                damage=damage, 
+                speed=MAGIC_SPEED, 
+                color='cyan', 
+                owner_type='player'
+            )
+            
+            self.audio_manager.play_sfx('attack') # Или звук магии
+            print("Магический выстрел!")
+        else:
+            # Можно добавить звук "нет маны"
+            print("Не хватает воли!")
 
     def switch_weapon(self):
         self.current_weapon_index = (self.current_weapon_index + 1) % len(self.weapon_inventory)
@@ -219,30 +262,16 @@ class Player(pygame.sprite.Sprite):
     def check_jump_conditions(self):
         if self.jump_buffer_timer > 0:
             if self.coyote_timer > 0:
-                self.jump()
-                self.jump_buffer_timer = 0 
-                self.coyote_timer = 0      
-                self.jump_count = 1
+                self.jump(); self.jump_buffer_timer = 0; self.coyote_timer = 0; self.jump_count = 1
             elif self.on_wall:
-                self.wall_jump()
-                self.jump_buffer_timer = 0
-                self.jump_count = 1
+                self.wall_jump(); self.jump_buffer_timer = 0; self.jump_count = 1
             elif self.abilities['double_jump'] and self.jump_count < 2:
-                self.jump()
-                self.jump_buffer_timer = 0
-                self.jump_count += 1
-                print("Двойной прыжок!")
-
-    def perform_jump(self):
-        pass
+                self.jump(); self.jump_buffer_timer = 0; self.jump_count += 1; print("Двойной прыжок!")
 
     def jump(self):
-        self.direction.y = self.jump_force
-        self.on_ground = False
+        self.direction.y = self.jump_force; self.on_ground = False
         if self.particles_ref:
-            # [ИЗМЕНЕНО] Тип частиц 'dust' для прыжка
-            for _ in range(5): 
-                Particle(self.rect.midbottom, [self.all_sprites_ref, self.particles_ref], 'dust')
+            for _ in range(5): Particle(self.rect.midbottom, [self.all_sprites_ref, self.particles_ref], 'dust')
         self.audio_manager.play_sfx('jump')
 
     def wall_jump(self):
@@ -257,23 +286,16 @@ class Player(pygame.sprite.Sprite):
 
     def perform_roll(self):
         if not self.is_rolling:
-            self.is_rolling = True
-            self.roll_timer = ROLL_DURATION
-            self.invincible = True
-            self.direction.y = 0 
+            self.is_rolling = True; self.roll_timer = ROLL_DURATION; self.invincible = True; self.direction.y = 0 
             if self.direction.x == 0: self.direction.x = 1 if self.is_facing_right else -1
             print("Перекат!")
 
     def perform_dash(self):
         if not self.is_dashing and self.dash_cooldown_current <= 0:
-            self.is_dashing = True
-            self.dash_timer = DASH_DURATION
-            self.dash_echo_timer = 0 
-            self.dash_cooldown_current = DASH_COOLDOWN 
+            self.is_dashing = True; self.dash_timer = DASH_DURATION; self.dash_echo_timer = 0; self.dash_cooldown_current = DASH_COOLDOWN 
             self.direction.y = 0 
             if self.direction.x == 0: self.direction.x = 1 if self.is_facing_right else -1
-            self.audio_manager.play_sfx('dash')
-            print("Рывок!")
+            self.audio_manager.play_sfx('dash'); print("Рывок!")
 
     def apply_gravity(self, dt):
         if not self.is_dashing:
@@ -287,11 +309,11 @@ class Player(pygame.sprite.Sprite):
         if self.on_ground: self.on_ground = False 
         self.on_wall = False 
         speed = self.speed * self.get_speed_modifier()
-        if self.is_dashing:
+        if self.knockback_timer > 0: speed = KNOCKBACK_SPEED
+        elif self.is_dashing:
             speed = DASH_SPEED
             if self.direction.x == 0: self.direction.x = 1 if self.is_facing_right else -1
-        elif self.is_rolling:
-            speed = ROLL_SPEED
+        elif self.is_rolling: speed = ROLL_SPEED
         
         self.pos.x += self.direction.x * speed * dt 
         self.rect.x = round(self.pos.x)
@@ -304,21 +326,16 @@ class Player(pygame.sprite.Sprite):
 
         if self.on_ground:
             self.coyote_timer = COYOTE_TIME
-            
-            # [НОВОЕ] Пыль при беге
-            if self.direction.x != 0 and not self.is_dashing and not self.is_rolling:
+            if self.direction.x != 0 and not self.is_dashing and not self.is_rolling and self.knockback_timer <= 0:
                 self.run_dust_timer += dt
-                if self.run_dust_timer > 0.15: # Каждые 0.15 сек
+                if self.run_dust_timer > 0.15: 
                     self.run_dust_timer = 0
                     if self.particles_ref:
-                         # Спавним у ног
                          pos = self.rect.bottomleft if self.direction.x > 0 else self.rect.bottomright
                          Particle(pos, [self.all_sprites_ref, self.particles_ref], 'run')
         else:
-            if self.coyote_timer > 0:
-                self.coyote_timer -= dt
+            if self.coyote_timer > 0: self.coyote_timer -= dt
 
-        # [НОВОЕ] Пыль при скольжении по стене
         if self.on_wall and self.direction.y > 0:
             self.wall_dust_timer += dt
             if self.wall_dust_timer > 0.1:
@@ -367,19 +384,17 @@ class Player(pygame.sprite.Sprite):
             self.current_hp -= final_damage
             self.is_invincible_after_hit = True
             self.hit_timer = INVULNERABILITY_DURATION
-            
-            self.direction.y = -10
+            self.knockback_timer = KNOCKBACK_DURATION
+            self.direction.y = KNOCKBACK_FORCE_Y
             self.direction.x = -1 if self.is_facing_right else 1
             
-            if self.shake_callback:
-                self.shake_callback(intensity=10, duration=15)
-
+            if self.shake_callback: self.shake_callback(intensity=10, duration=15)
             self.audio_manager.play_sfx('hit')
             print(f"Урон ({source}): {final_damage}. HP: {self.current_hp}/{self.max_hp}")
             if self.current_hp <= 0: self.die()
 
     def attack(self):
-        if not self.is_attacking and not self.is_dashing and not self.is_rolling:
+        if not self.is_attacking and not self.is_dashing and not self.is_rolling and self.knockback_timer <= 0:
             self.is_attacking = True
             weapon = self.current_weapon
             self.attack_timer = weapon.cooldown
@@ -390,6 +405,11 @@ class Player(pygame.sprite.Sprite):
             self.audio_manager.play_sfx('attack')
             
     def handle_timers(self, dt):
+        if self.knockback_timer > 0: self.knockback_timer -= dt
+        
+        # [НОВОЕ] Кулдаун магии
+        if self.magic_cooldown_timer > 0: self.magic_cooldown_timer -= dt
+
         if self.is_dashing:
             self.dash_timer -= dt
             self.dash_echo_timer -= dt
@@ -398,11 +418,8 @@ class Player(pygame.sprite.Sprite):
                 self.dash_echo_timer = 0.05 
             if self.dash_timer <= 0: self.is_dashing = False; self.direction.x = 0 
         
-        if self.dash_cooldown_current > 0:
-            self.dash_cooldown_current -= dt
-
-        if self.jump_buffer_timer > 0:
-            self.jump_buffer_timer -= dt
+        if self.dash_cooldown_current > 0: self.dash_cooldown_current -= dt
+        if self.jump_buffer_timer > 0: self.jump_buffer_timer -= dt
 
         if self.is_rolling:
             self.roll_timer -= dt
@@ -473,11 +490,7 @@ class Player(pygame.sprite.Sprite):
     def update(self, dt):
         self.apply_artifact_buffs()
         self.handle_timers(dt)
-        
-        # [НОВОЕ] Проверка на приземление (Landing Impact)
-        # Запоминаем было ли на земле в начале кадра
         self.was_on_ground = self.on_ground 
-        
         if not self.is_invincible_after_hit:
             if not (self.is_dashing or self.is_rolling):
                 if self.direction.x > 0: self.is_facing_right = True
@@ -486,14 +499,10 @@ class Player(pygame.sprite.Sprite):
         self.input()
         self.check_jump_conditions()
         self.move(dt)
-        
-        # Если не был на земле, а теперь на земле -> Приземление!
         if not self.was_on_ground and self.on_ground:
             if self.particles_ref:
-                # Спавним частицы по бокам от ног
                 Particle(self.rect.bottomleft, [self.all_sprites_ref, self.particles_ref], 'land')
                 Particle(self.rect.bottomright, [self.all_sprites_ref, self.particles_ref], 'land')
-
         self.animate(dt) 
         self.flicker() 
         
