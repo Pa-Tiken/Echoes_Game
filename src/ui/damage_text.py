@@ -7,20 +7,22 @@ class DamageText(pygame.sprite.Sprite):
     def __init__(self, pos, value, groups, type='damage'):
         super().__init__(groups)
         
-        # Настройки шрифта
         self.font = pygame.font.Font(UI_FONT, 20) 
         
-        # Цвет и текст в зависимости от типа
         if type == 'damage':
             color = 'white'
             text = str(int(value))
-            if value > 3: # Критический/Сильный удар
-                color = '#FFD700' # Золотой
-                self.font = pygame.font.Font(UI_FONT, 26) # Покрупнее
+            if value > 3: 
+                color = '#FFD700' 
+                self.font = pygame.font.Font(UI_FONT, 26) 
                 text = f"{int(value)}!"
         elif type == 'heal':
-            color = '#00FF00' # Зеленый
-            text = f"+{int(value)}"
+            color = '#00FF00'
+            # [ИСПРАВЛЕНИЕ] Проверяем, число это или строка
+            if isinstance(value, (int, float)):
+                text = f"+{int(value)}"
+            else:
+                text = str(value) # Если передали "RESTORED", просто рисуем его
         elif type == 'miss':
             color = 'gray'
             text = "Miss"

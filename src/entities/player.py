@@ -507,12 +507,33 @@ class Player(pygame.sprite.Sprite):
         self.flicker() 
         
     def get_save_data(self):
-        return {'pos_x': self.rect.x, 'pos_y': self.rect.y, 'souls': self.souls, 'coins': self.coins, 'damage_level': self.damage_level, 'hp_level': self.hp_level, 'abilities': self.abilities, 'saved_npcs_count': self.saved_npcs_count, 'world_state': self.world_state}
+        return {
+            'pos_x': self.rect.x, 'pos_y': self.rect.y,
+            'souls': self.souls, 'coins': self.coins,
+            'damage_level': self.damage_level, 'hp_level': self.hp_level,
+            'abilities': self.abilities, 'saved_npcs_count': self.saved_npcs_count,
+            'world_state': self.world_state,
+            # [НОВЫЕ ПОЛЯ]
+            'current_level': getattr(self, 'current_level', 1),
+            'xp_current': getattr(self, 'xp_current', 0),
+            'skill_points': getattr(self, 'skill_points', 0),
+            'will_max_charges': self.will_max_charges
+        }
 
     def load_save_data(self, data):
-        self.rect.x = data.get('pos_x', 200); self.rect.y = data.get('pos_y', 500)
-        self.souls = data.get('souls', 0); self.coins = data.get('coins', 0)
-        self.damage_level = data.get('damage_level', 0); self.hp_level = data.get('hp_level', 0)
-        self.abilities = data.get('abilities', {'double_jump': False, 'dash': False})
+        self.rect.x = data.get('pos_x', 200)
+        self.rect.y = data.get('pos_y', 200)
+        self.souls = data.get('souls', 0)
+        self.coins = data.get('coins', 0)
+        self.damage_level = data.get('damage_level', 0)
+        self.hp_level = data.get('hp_level', 0)
+        self.abilities = data.get('abilities', {})
         self.saved_npcs_count = data.get('saved_npcs_count', 0)
         self.world_state = data.get('world_state', [])
+        
+        # [НОВЫЕ ПОЛЯ]
+        self.current_level = data.get('current_level', 1)
+        self.xp_current = data.get('xp_current', 0)
+        self.skill_points = data.get('skill_points', 0)
+        self.will_max_charges = data.get('will_max_charges', 3)
+        self.will_charges = self.will_max_charges # Восстановить ману при загрузке
