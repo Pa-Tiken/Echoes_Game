@@ -1,8 +1,10 @@
 # src/core/game.py
+# (Импорты те же)
 import pygame
 import sys
 import json
 import os
+import random # Добавил random
 from src.core.settings import *
 from src.entities.player import Player
 from src.ui.ui import UI 
@@ -41,7 +43,7 @@ class Game:
         self.debuff_manager = DebuffManager()
         self.audio_manager = AudioManager()
         self.audio_manager.set_debuff_manager(self.debuff_manager)
-
+        
         self.ui = UI(self.screen) 
         self.background = Background()
         
@@ -59,6 +61,15 @@ class Game:
         
         self.shop_menu = None
         self.active_npc = None
+
+    # [НОВОЕ] Функция запуска тряски
+    def trigger_shake(self, intensity=5, duration=10):
+        self.all_sprites.start_shake(intensity, duration)
+
+    # [НОВОЕ] Эффект смерти (взрыв частиц)
+    def create_death_particles(self, pos, color):
+        for _ in range(15): # 15 частиц
+            Particle(pos, [self.all_sprites, self.particles], 'spark') # Используем spark как базу, цвет бы поменять, но пока так
 
     def start_new_game(self):
         self.all_sprites.empty()
@@ -83,18 +94,21 @@ class Game:
         Tile(pos, TILE_SIZE, [self.all_sprites, self.obstacles])
 
     def create_enemy(self, pos):
-        enemy = Enemy(pos, [self.all_sprites, self.enemies], self.obstacles, self.grant_resources, self.audio_manager)
+        # [ИЗМЕНЕНО] Передаем trigger_shake
+        enemy = Enemy(pos, [self.all_sprites, self.enemies], self.obstacles, self.grant_resources, self.audio_manager, self.trigger_shake)
         if self.player: enemy.import_player(self.player)
 
     def create_boss(self, pos, boss_type='warrior', uid=None):
-        boss = Boss(pos, [self.all_sprites, self.enemies, self.bosses], self.obstacles, self.grant_resources, self.pickups, boss_type, self.audio_manager, uid)
+        # [ИЗМЕНЕНО] Передаем trigger_shake
+        boss = Boss(pos, [self.all_sprites, self.enemies, self.bosses], self.obstacles, self.grant_resources, self.pickups, boss_type, self.audio_manager, uid, self.trigger_shake)
         if self.player: boss.import_player(self.player)
 
     def create_player(self, pos):
+        # [ИЗМЕНЕНО] Передаем trigger_shake
         self.player = Player(
             pos, [self.all_sprites], self.obstacles, 
             self.all_sprites, self.attack_sprites, self.debuff_manager,
-            self.audio_manager
+            self.audio_manager, self.trigger_shake
         )
         self.player.particles_ref = self.particles 
         if self.progression_manager is None:
@@ -105,6 +119,7 @@ class Game:
         
         for enemy in self.enemies: enemy.import_player(self.player)
 
+    # ... (change_level, respawn_player, save_game, grant_resources, start_dialogue, create_hit_particles - БЕЗ ИЗМЕНЕНИЙ)
     def change_level(self, target_level_name):
         self.particles.empty()
         saved_data = self.player.get_save_data()
@@ -113,12 +128,10 @@ class Game:
         self.player.load_save_data(saved_data)
         self.progression_manager.player = self.player
         self.levelup_menu = LevelUpMenu(self.player, self.progression_manager)
-
     def respawn_player(self):
         self.game_state = 'play'
         self.change_level(self.current_level_obj.level_name) 
         self.player.current_hp = self.player.max_hp
-
     def save_game(self):
         if self.player:
             data = self.player.get_save_data()
@@ -126,21 +139,17 @@ class Game:
                 with open('save_file.json', 'w') as f: json.dump(data, f)
                 self.main_menu = MainMenu() 
             except Exception as e: print(e)
-
     def grant_resources(self, souls_amount, coins_amount):
         if self.player:
             self.player.souls += souls_amount
             self.player.coins += coins_amount
             self.audio_manager.play_sfx('collect')
-            # [НОВОЕ] Уведомление о ресурсах
             self.ui.show_notification(f"Получено: {souls_amount} душ, {coins_amount} монет")
-
     def start_dialogue(self, name, lines):
         self.current_speaker_name = name
         self.current_dialogue_lines = lines
         self.current_dialogue_index = 0
         self.game_state = 'dialogue'
-
     def create_hit_particles(self, pos):
         for _ in range(5):
             Particle(pos, [self.all_sprites, self.particles], 'spark')
@@ -148,11 +157,8 @@ class Game:
     def run(self):
         while True:
             dt = self.clock.tick(FPS) / 1000 
-            
             for event in pygame.event.get():
                 if event.type == pygame.QUIT: pygame.quit(); sys.exit()
-
-                # MAIN MENU
                 if self.game_state == 'main_menu':
                     if event.type == pygame.KEYDOWN:
                         if event.key in (pygame.K_UP, pygame.K_w): self.main_menu.navigate('up')
@@ -163,8 +169,6 @@ class Game:
                             elif action == 'Продолжить': self.load_game()
                             elif action == 'Выход': pygame.quit(); sys.exit()
                     continue 
-
-                # SHOP
                 if self.game_state == 'shop':
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_UP: self.shop_menu.navigate('up')
@@ -175,8 +179,6 @@ class Game:
                             else: print(result)
                         elif event.key == pygame.K_ESCAPE: self.game_state = 'play'
                     continue
-
-                # DIALOGUE CHOICE
                 if self.game_state == 'dialogue_choice':
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_e:
@@ -186,8 +188,6 @@ class Game:
                             lines = self.active_npc.make_choice('ignore')
                             self.start_dialogue(self.active_npc.name, lines)
                     continue
-
-                # DIALOGUE
                 if self.game_state == 'dialogue':
                     if event.type == pygame.KEYDOWN:
                         if event.key in (pygame.K_SPACE, pygame.K_RETURN):
@@ -198,16 +198,12 @@ class Game:
                                 self.game_state = 'play'
                                 self.active_npc = None
                     continue
-
-                # PLAY
                 if self.game_state == 'play':
                     if event.type == pygame.KEYDOWN:
-                        if event.key in (pygame.K_TAB, pygame.K_i): self.game_state = 'pause'
-                        
+                        if event.key in (pygame.K_TAB, pygame.K_i): self.game_state = 'pause'; continue
                         if event.key == pygame.K_SPACE: self.player.perform_jump()
                         if event.key == pygame.K_e: self.player.switch_weapon()
                         if event.key == pygame.K_r: self.player.heal_with_will()
-                        
                         if event.key == pygame.K_f:
                             for sprite in self.all_sprites:
                                 if isinstance(sprite, (Vendor, ForgottenNPC)):
@@ -226,15 +222,10 @@ class Game:
                                             elif sprite.state in ('idle', 'ignored'):
                                                 self.game_state = 'dialogue_choice'
                                         break
-
                         if event.key == pygame.K_ESCAPE: self.game_state = 'main_menu'; self.main_menu = MainMenu() 
-
-                # PAUSE
                 if self.game_state == 'pause':
                     if event.type == pygame.KEYDOWN:
-                        if event.key in (pygame.K_TAB, pygame.K_i, pygame.K_ESCAPE): self.game_state = 'play'
-
-                # LEVEL UP
+                        if event.key in (pygame.K_TAB, pygame.K_i, pygame.K_ESCAPE): self.game_state = 'play'; continue
                 if self.game_state == 'levelup':
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_UP: self.levelup_menu.navigate('up')
@@ -242,60 +233,39 @@ class Game:
                         elif event.key == pygame.K_RETURN:
                             if self.levelup_menu.select(): self.game_state = 'play'
                         elif event.key == pygame.K_ESCAPE: self.game_state = 'play'
-                
-                # GAME OVER
                 if self.game_state == 'game_over':
                     if event.type == pygame.KEYDOWN and event.key == pygame.K_r: self.respawn_player()
-
-                # VICTORY
                 if self.game_state == 'victory':
                     if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                          self.game_state = 'main_menu'; self.main_menu = MainMenu()
 
-                # [НОВОЕ] Обновляем громкость музыки (на случай наложения дебаффа)
-                self.audio_manager.update()
-
-            # --- UPDATE & DRAW ---
-            if self.game_state == 'main_menu':
-                self.main_menu.draw()
-            elif self.game_state == 'victory':
-                self.screen.fill('white')
-                self.ui.display_victory()
-            
+            self.audio_manager.update()
+            if self.game_state == 'main_menu': self.main_menu.draw()
+            elif self.game_state == 'victory': self.screen.fill('white'); self.ui.display_victory()
             else:
                 self.screen.fill(COLOR_BG)
-                camera_offset = self.all_sprites.offset
-                self.background.draw(camera_offset)
-                
+                if self.game_state != 'pause':
+                    camera_offset = self.all_sprites.offset
+                    self.background.draw(camera_offset)
                 if self.game_state == 'play':
+                    camera_offset = self.all_sprites.offset
+                    self.background.draw(camera_offset)
                     self.current_level_obj.run()
                     self.all_sprites.update(dt)
                     if self.player.current_hp <= 0: self.game_state = 'game_over'
-                    
                     if hasattr(self, 'traps'):
                         hit_traps = pygame.sprite.spritecollide(self.player, self.traps, False)
                         for trap in hit_traps:
                             trap_rect = getattr(trap, 'hitbox', trap.rect)
                             if self.player.rect.colliderect(trap_rect):
-                                # [GDD] Дебаф Рабочего: Ловушки бьют больнее (+30%)
-                                # Если дебаф активен, урон ловушки (базово 1) становится 2
                                 dmg = trap.damage
                                 trap_mod = self.debuff_manager.get_debuff_modifier('trap_damage')
-                                if trap_mod > 1.0:
-                                    dmg = 2 # Усиленный урон
-                                
+                                if trap_mod > 1.0: dmg = 2
                                 self.player.get_damage(amount=dmg, source='trap')
-                    
                     hit_pickups = pygame.sprite.spritecollide(self.player, self.pickups, True) 
                     for pickup in hit_pickups:
-                        
-                        # [НОВОЕ] Если у предмета есть UID (это квестовый предмет или уникальный дроп), запоминаем его
-                        if pickup.uid:
-                            self.player.world_state.append(pickup.uid)
-                            print(f"Предмет {pickup.item_data.name} (ID: {pickup.uid}) добавлен в память мира.")
-
-                        if pickup.item_data.effect == 'WIN_GAME':
-                            self.game_state = 'victory'
+                        if pickup.uid: self.player.world_state.append(pickup.uid)
+                        if pickup.item_data.effect == 'WIN_GAME': self.game_state = 'victory'
                         if pickup.item_type == 'ability':
                             ab = pickup.item_data.effect.split(':')[1]
                             self.player.abilities[ab] = True
@@ -303,52 +273,38 @@ class Game:
                         else:
                             self.player.inventory.add_item(pickup.item_data)
                             self.ui.show_notification(f"Подобрано: {pickup.item_data.name}")
-
                     for attack in self.attack_sprites:
                         hits = pygame.sprite.spritecollide(attack, self.enemies, False)
                         for target in hits:
-                            target.take_damage(attack.damage)
-                            self.create_hit_particles(target.rect.center) 
+                            dead = target.take_damage(attack.damage)
+                            if dead: self.create_death_particles(target.rect.center, 'orange') # [НОВОЕ] Взрыв при смерти
+                            else: self.create_hit_particles(target.rect.center)
                             attack.kill()
-                    
                     for sprite in self.all_sprites:
                         if isinstance(sprite, ForgottenNPC): sprite.update(dt)
-
-                if self.player:
+                if self.player and self.game_state != 'pause':
                     self.all_sprites.custom_draw(self.player)
-                    self.ui.display(self.player)
-                    
-                    if self.bosses:
-                        for boss in self.bosses:
-                            if isinstance(boss, Boss) and boss.is_alive and boss.state != 'patrol':
-                                self.ui.show_boss_health(boss)
-                                break
-                
-                if self.game_state == 'pause': self.ui.display_inventory(self.player)
+                    if self.game_state == 'play':
+                        self.ui.display(self.player)
+                        if self.bosses:
+                            for boss in self.bosses:
+                                if isinstance(boss, Boss) and boss.is_alive and boss.state != 'patrol':
+                                    self.ui.show_boss_health(boss)
+                                    break
+                if self.game_state == 'pause': 
+                    self.ui.display_inventory(self.player, self.current_level_obj.level_name)
                 elif self.game_state == 'levelup': self.levelup_menu.draw()
                 elif self.game_state == 'game_over': self.ui.display_game_over()
                 elif self.game_state == 'shop': self.shop_menu.draw()
-                
                 elif self.game_state == 'dialogue_choice':
-                    overlay = pygame.Surface((SCREEN_WIDTH, 200))
-                    overlay.fill('black'); overlay.set_alpha(200)
-                    rect = overlay.get_rect(bottom=SCREEN_HEIGHT)
+                    overlay = pygame.Surface((SCREEN_WIDTH, 200)); overlay.fill('black'); overlay.set_alpha(200); rect = overlay.get_rect(bottom=SCREEN_HEIGHT)
                     self.screen.blit(overlay, rect)
-                    
-                    name_surf = self.ui.font.render(self.active_npc.name, True, 'purple')
-                    self.screen.blit(name_surf, (50, rect.top + 20))
-                    
-                    text_surf = self.ui.dialogue_font.render("Как поступить?", True, 'white')
-                    self.screen.blit(text_surf, (50, rect.top + 60))
-                    
-                    opt1 = self.ui.font.render("[E] Помочь вспомнить", True, 'gold')
-                    opt2 = self.ui.font.render("[Q] Пройти мимо", True, 'gray')
-                    self.screen.blit(opt1, (50, rect.top + 110))
-                    self.screen.blit(opt2, (450, rect.top + 110))
-                
+                    name_surf = self.ui.font.render(self.active_npc.name, True, 'purple'); self.screen.blit(name_surf, (50, rect.top + 20))
+                    text_surf = self.ui.dialogue_font.render("Как поступить?", True, 'white'); self.screen.blit(text_surf, (50, rect.top + 60))
+                    opt1 = self.ui.font.render("[E] Помочь вспомнить", True, 'gold'); opt2 = self.ui.font.render("[Q] Пройти мимо", True, 'gray')
+                    self.screen.blit(opt1, (50, rect.top + 110)); self.screen.blit(opt2, (450, rect.top + 110))
                 elif self.game_state == 'dialogue':
                     if self.current_dialogue_index < len(self.current_dialogue_lines):
                         text = self.current_dialogue_lines[self.current_dialogue_index]
                         self.ui.display_dialogue_box(self.current_speaker_name, text)
-            
             pygame.display.update()

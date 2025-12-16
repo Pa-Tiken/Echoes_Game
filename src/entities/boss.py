@@ -6,8 +6,8 @@ from src.items.item import Item, Pickup
 
 class Boss(Enemy):
     # [НОВОЕ] Добавлен uid
-    def __init__(self, pos, groups, obstacle_sprites, grant_callback, pickups_group, boss_type="warrior", audio_manager=None, uid=None):
-        super().__init__(pos, groups, obstacle_sprites, grant_callback)
+    def __init__(self, pos, groups, obstacle_sprites, grant_callback, pickups_group, boss_type="warrior", audio_manager=None, uid=None, shake_callback=None):
+        super().__init__(pos, groups, obstacle_sprites, grant_callback, audio_manager, shake_callback)
         
         self.audio_manager = audio_manager
         self.boss_type = boss_type
@@ -48,6 +48,9 @@ class Boss(Enemy):
             if self.audio_manager: self.audio_manager.play_sfx('enemy_hit')
 
     def die(self):
+        # [НОВОЕ] Сильная тряска при смерти босса
+        if self.shake_callback: self.shake_callback(intensity=20, duration=60)
+        
         print(f"БОСС {self.name} ПОВЕРЖЕН!")
         
         # [НОВОЕ] Добавляем ID босса в список мертвых у игрока
