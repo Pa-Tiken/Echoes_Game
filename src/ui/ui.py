@@ -1,3 +1,4 @@
+# src/ui/ui.py
 import pygame
 from src.core.settings import *
 from src.world.maps import LEVELS 

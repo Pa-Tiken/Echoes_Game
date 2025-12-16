@@ -1,3 +1,4 @@
+# src/world/objects.py
 import pygame
 from src.core.settings import *
 

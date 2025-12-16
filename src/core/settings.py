@@ -1,3 +1,4 @@
+# src/core/settings.py
 import pygame
 
 # --- ОСНОВНЫЕ ---

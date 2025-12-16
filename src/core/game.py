@@ -1,3 +1,4 @@
+# src/core/game.py
 import pygame
 import sys
 import json

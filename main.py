@@ -1,3 +1,4 @@
+# main.py
 import sys
 # Добавляем корневую директорию в путь, чтобы Python видел пакет src
 sys.path.append('.') 
