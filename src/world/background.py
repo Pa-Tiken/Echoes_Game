@@ -1,24 +1,17 @@
-# src/background.py
+# src/world/background.py
 import pygame
 import random
 from src.core.settings import *
 
 class ParallaxLayer:
+    """Один слой фона с эффектом параллакса."""
     def __init__(self, count, speed_factor, color, size_range):
-        self.speed_factor = speed_factor # 0.1 = далеко, 0.5 = близко
+        self.speed_factor = speed_factor # Чем меньше, тем дальше кажется слой
         self.color = color
         self.objects = []
-        
-        # Генерируем случайные частицы фона (звезды/пылинки)
-        # Генерируем их в области, превышающей экран, чтобы при движении они не кончались сразу
-        # Но для бесконечности используем технику "зацикливания"
         self.display_surface = pygame.display.get_surface()
-        self.screen_w = SCREEN_WIDTH
-        self.screen_h = SCREEN_HEIGHT
         
-        # Создаем объекты: [x, y, radius]
-        # Разбрасываем их по расширенной области мира (условно)
-        # Для простоты сделаем их привязанными к экрану с циклическим сдвигом
+        # Генерация "звезд" или частиц фона
         for _ in range(count):
             x = random.randint(0, SCREEN_WIDTH)
             y = random.randint(0, SCREEN_HEIGHT)
@@ -26,36 +19,32 @@ class ParallaxLayer:
             self.objects.append([x, y, size])
 
     def draw(self, camera_offset):
-        # camera_offset - это вектор смещения камеры (camera.offset)
+        """
+        Отрисовка с учетом смещения камеры.
+        Используется техника "зацикливания" координат, чтобы фон был бесконечным.
+        """
+        # Рассчитываем смещение слоя (оно меньше, чем у камеры)
+        shift_x = (camera_offset.x * self.speed_factor) % SCREEN_WIDTH
+        shift_y = (camera_offset.y * self.speed_factor) % SCREEN_HEIGHT
         
         for obj in self.objects:
-            # Вычисляем смещение для этого слоя
-            # Чем меньше speed_factor, тем меньше объект сдвигается -> кажется, что он дальше
-            shift_x = (camera_offset.x * self.speed_factor) % SCREEN_WIDTH
-            shift_y = (camera_offset.y * self.speed_factor) % SCREEN_HEIGHT
-            
-            # Реальная позиция на экране = Исходная - Смещение
-            # Добавляем SCREEN_WIDTH, чтобы при уходе влево объект появлялся справа
+            # Вычисляем позицию на экране
             draw_x = (obj[0] - shift_x) 
             draw_y = (obj[1] - shift_y)
             
-            # Коррекция зацикливания
+            # Если ушло за левый край, рисуем справа (и наоборот)
             if draw_x < 0: draw_x += SCREEN_WIDTH
             if draw_y < 0: draw_y += SCREEN_HEIGHT
             
             pygame.draw.circle(self.display_surface, self.color, (draw_x, draw_y), obj[2])
 
 class Background:
+    """Менеджер слоев фона."""
     def __init__(self):
-        # 3 Слоя глубины
-        # 1. Дальний (Почти не движется, мелкие тусклые точки)
+        # 3 слоя с разной скоростью и размером частиц
         self.layer1 = ParallaxLayer(count=100, speed_factor=0.1, color='#2a2a2a', size_range=(1, 2))
-        
-        # 2. Средний (Движется чуть быстрее)
-        self.layer2 = ParallaxLayer(count=50, speed_factor=0.3, color='#3a3a3a', size_range=(2, 4))
-        
-        # 3. Ближний (Еще быстрее, крупные "хлопья")
-        self.layer3 = ParallaxLayer(count=20, speed_factor=0.6, color='#4a4a4a', size_range=(4, 6))
+        self.layer2 = ParallaxLayer(count=50, speed_factor=0.3, color='#3a3a3a', size_range=(2, 3))
+        self.layer3 = ParallaxLayer(count=20, speed_factor=0.6, color='#4a4a4a', size_range=(3, 5))
 
     def draw(self, camera_offset):
         # Рисуем от дальнего к ближнему

@@ -24,12 +24,12 @@ LEVELS = {
         'XXXXX        X                                                     X',
         'X   X      XXXXX                                         B         X',
         'X   X       E  I                                       XXXXX       X', # I здесь на платформе
-        'X   XXXXXXXXXXXXX                                    XX     XX     X',
+        'X   XXXXXXXXXXXXXXX                                    XX     XX   X',
         'X                 X           F                    XX         XX   X',
         'X                 X         XXXXX                XX             XXXX',
         'X       S         X       XX     XX            XX                  X',
         'X    XXXXXXX      X     XX         XX        XX                    X', 
-        'X                 X   XX             XX    XX             M        X', # NPC внизу
+        'X                    XX             XX    XX             M         X', # NPC внизу
         'X                 XXXX                 XXXX             XXXXX      X',
         'X                                                                  X', 
         'X                                                                  X',

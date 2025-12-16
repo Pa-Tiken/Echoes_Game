@@ -4,6 +4,7 @@ import os
 from src.core.settings import *
 
 class Menu:
+    """Базовый класс для всех текстовых меню."""
     def __init__(self, options, title):
         self.display_surface = pygame.display.get_surface()
         self.font = pygame.font.Font(UI_FONT, 36)
@@ -13,24 +14,26 @@ class Menu:
         self.title = title
         self.index = 0
         self.padding = 60
-        self.button_rects = [] # Для мыши
+        self.button_rects = [] # Для обработки кликов мыши
 
     def navigate(self, direction):
+        """Перемещение выделения клавиатурой."""
         if direction == 'up': self.index = (self.index - 1) % len(self.options)
         elif direction == 'down': self.index = (self.index + 1) % len(self.options)
 
     def select(self): return self.options[self.index]
 
-    # Обработка мыши
     def update_mouse(self, mouse_pos, mouse_click):
+        """Обработка наведения и кликов мыши."""
         for i, (rect, option) in enumerate(self.button_rects):
             if rect.collidepoint(mouse_pos):
-                self.index = i
+                self.index = i # Выделяем опцию под курсором
                 if mouse_click:
-                    return option
+                    return option # Возвращаем выбранное действие
         return None
 
     def draw_background_panel(self, width, height):
+        """Рисует подложку меню по центру экрана."""
         rect = pygame.Rect(0, 0, width, height)
         rect.center = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
         pygame.draw.rect(self.display_surface, UI_INVENTORY_BG_COLOR, rect)
@@ -38,7 +41,8 @@ class Menu:
         return rect
 
     def draw(self):
-        self.button_rects = [] 
+        """Стандартная отрисовка вертикального списка опций."""
+        self.button_rects = [] # Очистка зон клика
         
         self.display_surface.fill(COLOR_BG)
         title_surf = self.title_font.render(self.title, True, UI_SELECTION_COLOR)
@@ -55,6 +59,7 @@ class Menu:
             self.button_rects.append((opt_rect, option))
 
 class SlotMenu(Menu):
+    """Меню выбора слота сохранения (1, 2, 3)."""
     def __init__(self):
         slots = []
         for i in range(1, 4):
@@ -65,13 +70,16 @@ class SlotMenu(Menu):
         super().__init__(slots, "ВЫБОР СЛОТА")
 
     def get_slot_index(self):
+        """Возвращает номер слота (1-3) или None."""
         if self.index < 3: return self.index + 1
         return None
 
 class MainMenu(Menu):
+    """Главное меню игры."""
     def __init__(self): super().__init__(['Продолжить', 'Новая Игра', 'Загрузить', 'Настройки', 'Выход'], TITLE)
 
 class SettingsMenu(Menu):
+    """Меню настроек (Полноэкранный режим, Звук)."""
     def __init__(self, game):
         super().__init__(['Полный экран: ВЫКЛ', 'Звуки: ВЫКЛ', 'Музыка: ВЫКЛ', 'Назад'], "НАСТРОЙКИ")
         self.game = game
@@ -79,6 +87,7 @@ class SettingsMenu(Menu):
         self.update_labels()
 
     def update_labels(self):
+        """Обновляет текст кнопок в зависимости от текущих настроек."""
         fs = "ВКЛ" if self.fullscreen else "ВЫКЛ"
         sfx = "ВКЛ" if self.game.audio_manager.enabled else "ВЫКЛ"
         self.options = [f'Полный экран: {fs}', f'Звук: {sfx}', 'Назад']
@@ -100,11 +109,13 @@ class SettingsMenu(Menu):
         elif choice == 'Назад': return 'back'
 
 class BonfireMenu(Menu):
+    """Меню у костра (Сохранение, Прокачка)."""
     def __init__(self): super().__init__(['Сохранить', 'Навыки', 'Уйти'], "У КОСТРА")
     
     def draw(self):
         self.button_rects = []
         
+        # Затемнение фона игры
         overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         overlay.fill('black'); overlay.set_alpha(150)
         self.display_surface.blit(overlay, (0, 0))
@@ -126,6 +137,7 @@ class BonfireMenu(Menu):
             self.button_rects.append((opt_rect, option))
 
 class SkillDistributionMenu(Menu):
+    """Меню распределения очков навыков."""
     def __init__(self, player, pm):
         super().__init__(['Свечи (HP)', 'Боевые навыки (DMG)', 'Воля', 'Назад'], "НАВЫКИ")
         self.player = player
@@ -163,7 +175,7 @@ class SkillDistributionMenu(Menu):
                 if self.player.skill_points > 0: cost_text = " (1 SP)"
                 else: 
                     cost_text = " (Нет очков)"
-                    if i == self.index: color = '#8B0000'
+                    if i == self.index: color = '#8B0000' # Красный, если нельзя купить
             
             full_text = text + (cost_text if i == self.index else "")
             opt_surf = self.font.render(full_text, True, color)
@@ -172,6 +184,7 @@ class SkillDistributionMenu(Menu):
             self.button_rects.append((opt_rect, option))
 
 class ShopMenu(Menu):
+    """Меню торговца (динамический список товаров)."""
     def __init__(self, player, vendor):
         self.items = [{'name': 'Зелье', 'cost': 10, 'id': 'potion'}, {'name': 'Карта: Хаб', 'cost': 50, 'id': 'map_hub'}, {'name': 'Выход', 'cost': 0, 'id': 'exit'}]
         opts = []
@@ -191,8 +204,8 @@ class ShopMenu(Menu):
         item = self.items[self.index]
         if item['id'] == 'exit': return 'exit'
         
+        # Логика покупки
         if self.player.coins >= item['cost']:
-            
             from src.items.item import Item 
             
             if item['id'] == 'map_hub':
