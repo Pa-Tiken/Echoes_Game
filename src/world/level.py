@@ -127,6 +127,14 @@ class Level:
                 elif cell == '3': Transition((x, y), TILE_SIZE, 'level_3', [self.game.all_sprites, self.game.transitions])
                 elif cell == 'H': Transition((x, y), TILE_SIZE, 'hall_hub', [self.game.all_sprites, self.game.transitions])
 
+                elif cell == 'G':
+                    from src.entities.enemy import ShieldEnemy
+                    enemy = ShieldEnemy((x, y), [self.game.all_sprites, self.game.enemies], 
+                                       self.game.obstacles, self.game.grant_resources, 
+                                       self.game.audio_manager, self.game.trigger_shake)
+                    if self.game.player:
+                        enemy.import_player(self.game.player)
+
     def run(self):
         if self.game.player:
             hit_door = pygame.sprite.spritecollideany(self.game.player, self.game.transitions)

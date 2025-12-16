@@ -6,14 +6,15 @@ from src.core.settings import TILE_SIZE
 # P - Игрок (Точка входа)
 # E - Враг (Наземный)
 # F - Враг (Летающий)
-# B - Босс (Переход)
+# G - Страж со щитом (Shield Guardian) [НОВОЕ]
+# B - Босс / Переход к боссу
 # C - Чекпоинт
 # T - Торговец
 # M - NPC
 # I - Предмет
 # S - Шипы
 # H - Выход в Хаб
-# 1, 2, 3 - Переходы
+# 1, 2, 3 - Переходы между уровнями
 
 LEVELS = {
     # --- ХАБ ---
@@ -46,7 +47,7 @@ LEVELS = {
         'X    P                  S               XXXXXXX                X',
         'X  XXXXX    XXXXX     XXXXX                                    X',
         'X                                   F              M           X', 
-        'X                         E      XXXXXXX         XXXXX         X',
+        'X                         G      XXXXXXX         XXXXX         X', # E заменен на G
         'X                       XXXXX    X                             X',
         'X           I                    X                             X', 
         'X         XXXXX                  X                             X',
@@ -70,12 +71,12 @@ LEVELS = {
         'X H                                                X',
         'X XXX                                              X',
         'X   X                                              B',
-        'X   X        E       E                             X',
+        'X   X        E       G                             X', # E заменен на G
         'X   XXXXXXXXXXXX   XXXX                            X',
         'X              X   X            I                  X', 
         'X   P          X   X    XXXXXXXXXXXXXXXX           X',
         'X XXXXX        X   X                   X           X',
-        'X       S    E     X        M          X     E     X', 
+        'X       S    E     X        M          X     G     X', # E заменен на G
         'X      XXXXXXXXXXXXX      XXXXX        XXXXXXXXXXXXX',
         'X                  X                   X           X',
         'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
@@ -105,7 +106,7 @@ LEVELS = {
         'X  F   X   X',
         'X      X   X',
         'XXXXXXXX   XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X      F             E           S             X',
+        'X      F             G           S             X', # E заменен на G
         'X    XXXX     XXXXXXXXXXXX     XXXXX           X',
         'X      M                                       X', 
         'X    XXXXX           I                         X',

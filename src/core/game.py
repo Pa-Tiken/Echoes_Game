@@ -1,5 +1,4 @@
 # src/core/game.py
-# (Импорты те же, что и раньше)
 import pygame
 import sys
 import json
@@ -23,6 +22,7 @@ from src.systems.particles import Particle
 from src.world.background import Background 
 from src.systems.audio import AudioManager
 from src.world.objects import Tile
+from src.systems.vfx import VFXManager # [НОВОЕ] Импорт света
 
 class Game:
     def __init__(self):
@@ -30,7 +30,9 @@ class Game:
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         pygame.display.set_caption(TITLE)
         self.clock = pygame.time.Clock()
+        self.target_level_name = None # Буфер для перехода
 
+        # Группы спрайтов
         self.all_sprites = CameraGroup() 
         self.obstacles = pygame.sprite.Group()
         self.attack_sprites = pygame.sprite.Group() 
@@ -41,16 +43,18 @@ class Game:
         self.particles = pygame.sprite.Group() 
         self.traps = pygame.sprite.Group() 
         self.transitions = pygame.sprite.Group() 
-        
         self.damage_texts = pygame.sprite.Group()
         
+        # Системы
         self.debuff_manager = DebuffManager()
         self.audio_manager = AudioManager()
         self.audio_manager.set_debuff_manager(self.debuff_manager)
         
         self.ui = UI(self.screen) 
         self.background = Background()
+        self.vfx = VFXManager() # [НОВОЕ] Инициализация света
         
+        # Состояния игры
         self.game_state = 'main_menu' 
         self.main_menu = MainMenu()
         
@@ -62,7 +66,6 @@ class Game:
         self.progression_manager = None 
         self.levelup_menu = None 
         self.current_level_obj = None 
-        
         self.shop_menu = None
         self.active_npc = None
 
@@ -83,6 +86,7 @@ class Game:
         self.current_level_obj = Level(self, 'hall_hub')
         self.game_state = 'play'
         self.audio_manager.play_music('hall_hub')
+        self.vfx.start_fade('in') # Появление при старте
 
     def load_game(self):
         if not os.path.exists('save_file.json'): return
@@ -123,14 +127,27 @@ class Game:
         for enemy in self.enemies: enemy.import_player(self.player)
 
     def change_level(self, target_level_name):
+        """Запуск эффекта затухания перед сменой уровня"""
+        if self.vfx.fade_state is None:
+            self.target_level_name = target_level_name
+            self.vfx.start_fade('out')
+
+    def execute_level_change(self):
+        """Техническая смена уровня (вызывается когда экран стал черным)"""
         self.particles.empty()
         self.damage_texts.empty()
         saved_data = self.player.get_save_data()
-        self.current_level_obj = Level(self, target_level_name)
-        self.audio_manager.play_music(target_level_name)
+        
+        self.current_level_obj = Level(self, self.target_level_name)
+        self.audio_manager.play_music(self.target_level_name)
+        
         self.player.load_save_data(saved_data)
         self.progression_manager.player = self.player
         self.levelup_menu = LevelUpMenu(self.player, self.progression_manager)
+        
+        # Плавное появление
+        self.vfx.start_fade('in')
+        self.target_level_name = None
 
     def respawn_player(self):
         self.game_state = 'play'
@@ -169,7 +186,7 @@ class Game:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT: pygame.quit(); sys.exit()
 
-                # --- INPUT ---
+                # --- MENU ---
                 if self.game_state == 'main_menu':
                     if event.type == pygame.KEYDOWN:
                         if event.key in (pygame.K_UP, pygame.K_w): self.main_menu.navigate('up')
@@ -181,6 +198,7 @@ class Game:
                             elif action == 'Выход': pygame.quit(); sys.exit()
                     continue 
 
+                # --- SHOP ---
                 if self.game_state == 'shop':
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_UP: self.shop_menu.navigate('up')
@@ -192,6 +210,7 @@ class Game:
                         elif event.key == pygame.K_ESCAPE: self.game_state = 'play'
                     continue
 
+                # --- DIALOGUE CHOICE ---
                 if self.game_state == 'dialogue_choice':
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_e:
@@ -202,6 +221,7 @@ class Game:
                             self.start_dialogue(self.active_npc.name, lines)
                     continue
 
+                # --- DIALOGUE ---
                 if self.game_state == 'dialogue':
                     if event.type == pygame.KEYDOWN:
                         if event.key in (pygame.K_SPACE, pygame.K_RETURN):
@@ -213,23 +233,29 @@ class Game:
                                 self.active_npc = None
                     continue
 
+                # --- PLAY ---
                 if self.game_state == 'play':
+                    # Блокируем ввод во время затухания для стабильности
+                    if self.vfx.fade_state is not None: continue
+
                     if event.type == pygame.KEYDOWN:
                         if event.key in (pygame.K_TAB, pygame.K_i): self.game_state = 'pause'; continue
                         
+                        # Управление игроком
                         if event.key == pygame.K_SPACE: self.player.buffer_jump()
                         if event.key == pygame.K_e: self.player.switch_weapon()
                         
+                        # Лечение
                         if event.key == pygame.K_r: 
                             old_hp = self.player.current_hp
                             self.player.heal_with_will()
                             healed = self.player.current_hp - old_hp
-                            if healed > 0:
-                                self.create_damage_text(self.player.rect.midtop, healed, 'heal')
+                            if healed > 0: self.create_damage_text(self.player.rect.midtop, healed, 'heal')
                         
-                        # [НОВОЕ] Кнопка K или ПКМ - стрельба
+                        # Магия
                         if event.key == pygame.K_k: self.player.shoot_magic()
-
+                        
+                        # Взаимодействие
                         if event.key == pygame.K_f:
                             for sprite in self.all_sprites:
                                 if isinstance(sprite, (Vendor, ForgottenNPC)):
@@ -237,137 +263,123 @@ class Game:
                                     if dist < 80:
                                         self.active_npc = sprite
                                         if isinstance(sprite, Vendor):
-                                            self.shop_menu = ShopMenu(self.player, sprite)
-                                            self.game_state = 'shop'
+                                            self.shop_menu = ShopMenu(self.player, sprite); self.game_state = 'shop'
                                         elif isinstance(sprite, ForgottenNPC):
-                                            if sprite.state == 'completed':
-                                                self.start_dialogue(sprite.name, ["(Здесь только эхо света...)"])
-                                            elif sprite.state == 'quest_active':
-                                                lines = sprite.check_quest_completion(self.player)
-                                                self.start_dialogue(sprite.name, lines)
-                                            elif sprite.state in ('idle', 'ignored'):
-                                                self.game_state = 'dialogue_choice'
+                                            if sprite.state == 'completed': self.start_dialogue(sprite.name, ["(Здесь только эхо света...)"])
+                                            elif sprite.state == 'quest_active': lines = sprite.check_quest_completion(self.player); self.start_dialogue(sprite.name, lines)
+                                            elif sprite.state in ('idle', 'ignored'): self.game_state = 'dialogue_choice'
                                         break
-
                         if event.key == pygame.K_ESCAPE: self.game_state = 'main_menu'; self.main_menu = MainMenu() 
 
+                # --- OTHER STATES ---
                 if self.game_state == 'pause':
                     if event.type == pygame.KEYDOWN:
                         if event.key in (pygame.K_TAB, pygame.K_i, pygame.K_ESCAPE): self.game_state = 'play'; continue
-
                 if self.game_state == 'levelup':
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_UP: self.levelup_menu.navigate('up')
                         elif event.key == pygame.K_DOWN: self.levelup_menu.navigate('down')
-                        elif event.key == pygame.K_RETURN:
+                        elif event.key == pygame.K_RETURN: 
                             if self.levelup_menu.select(): self.game_state = 'play'
                         elif event.key == pygame.K_ESCAPE: self.game_state = 'play'
-                
                 if self.game_state == 'game_over':
                     if event.type == pygame.KEYDOWN and event.key == pygame.K_r: self.respawn_player()
-
                 if self.game_state == 'victory':
-                    if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                         self.game_state = 'main_menu'; self.main_menu = MainMenu()
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE: self.game_state = 'main_menu'; self.main_menu = MainMenu()
 
-            # --- UPDATE & DRAW ---
+            # --- UPDATE ---
             self.audio_manager.update()
 
+            if self.game_state == 'play':
+                self.current_level_obj.run()
+                self.all_sprites.update(dt)
+                self.damage_texts.update(dt)
+                self.vfx.update(dt) # Обновление света и Fade
+                
+                # Проверка завершения Fade Out для переключения уровня
+                if self.vfx.fade_state == 'complete_out':
+                    self.execute_level_change()
+                
+                if self.player.current_hp <= 0: self.game_state = 'game_over'
+                
+                # --- ОБРАБОТКА СНАРЯДОВ ---
+                for sprite in self.all_sprites:
+                    if isinstance(sprite, Projectile):
+                         if sprite.owner_type == 'enemy' and sprite.rect.colliderect(self.player.rect):
+                             self.player.get_damage(sprite.damage, 'magic')
+                             self.create_damage_text(self.player.rect.midtop, sprite.damage, 'damage')
+                             sprite.kill()
+                         elif sprite.owner_type == 'player':
+                             hit_enemies = pygame.sprite.spritecollide(sprite, self.enemies, False)
+                             for target in hit_enemies:
+                                 if hasattr(target, 'take_damage'):
+                                     target.take_damage(sprite.damage)
+                                     self.create_damage_text(target.rect.midtop, sprite.damage, 'damage')
+                                     sprite.kill()
+                                     break
+                
+                # --- ЛОВУШКИ ---
+                if hasattr(self, 'traps'):
+                    hit_traps = pygame.sprite.spritecollide(self.player, self.traps, False)
+                    for trap in hit_traps:
+                        trap_rect = getattr(trap, 'hitbox', trap.rect)
+                        if self.player.rect.colliderect(trap_rect):
+                            dmg = trap.damage
+                            trap_mod = self.debuff_manager.get_debuff_modifier('trap_damage')
+                            if trap_mod > 1.0: dmg = 2
+                            self.player.get_damage(amount=dmg, source='trap')
+                            self.create_damage_text(self.player.rect.midtop, dmg, 'damage')
+                
+                # --- ПРЕДМЕТЫ ---
+                hit_pickups = pygame.sprite.spritecollide(self.player, self.pickups, True) 
+                for pickup in hit_pickups:
+                    if pickup.uid: self.player.world_state.append(pickup.uid)
+                    if pickup.item_data.effect == 'WIN_GAME': self.game_state = 'victory'
+                    if pickup.item_type == 'ability':
+                        ab = pickup.item_data.effect.split(':')[1]
+                        self.player.abilities[ab] = True
+                        self.start_dialogue("НАЙДЕНО", [f"Вы получили способность: {ab.upper()}!", "Нажмите Shift для использования."])
+                    else:
+                        self.player.inventory.add_item(pickup.item_data)
+                        self.ui.show_notification(f"Подобрано: {pickup.item_data.name}")
+
+                # --- АТАКИ БЛИЖНЕГО БОЯ ---
+                for attack in self.attack_sprites:
+                    hits = pygame.sprite.spritecollide(attack, self.enemies, False)
+                    for target in hits:
+                        if hasattr(target, 'take_damage'):
+                            dead = target.take_damage(attack.damage)
+                            self.create_damage_text(target.rect.midtop, attack.damage, 'damage')
+                            if dead: self.create_death_particles(target.rect.center, 'orange')
+                            else: self.create_hit_particles(target.rect.center)
+                        attack.kill()
+                
+                for sprite in self.all_sprites:
+                    if isinstance(sprite, ForgottenNPC): sprite.update(dt)
+
+            # --- DRAW ---
             if self.game_state == 'main_menu':
                 self.main_menu.draw()
             elif self.game_state == 'victory':
-                self.screen.fill('white')
-                self.ui.display_victory()
-            
+                self.screen.fill('white'); self.ui.display_victory()
             else:
                 self.screen.fill(COLOR_BG)
-                
                 if self.game_state != 'pause':
                     camera_offset = self.all_sprites.offset
                     self.background.draw(camera_offset)
                 
-                if self.game_state == 'play':
-                    camera_offset = self.all_sprites.offset
-                    self.background.draw(camera_offset)
-                    
-                    self.current_level_obj.run()
-                    self.all_sprites.update(dt)
-                    self.damage_texts.update(dt)
-                    
-                    if self.player.current_hp <= 0: self.game_state = 'game_over'
-                    
-                    # Логика Снарядов
-                    for sprite in self.all_sprites:
-                        if isinstance(sprite, Projectile):
-                             # Вражеские снаряды -> в игрока
-                             if sprite.owner_type == 'enemy' and sprite.rect.colliderect(self.player.rect):
-                                 self.player.get_damage(sprite.damage, 'magic')
-                                 self.create_damage_text(self.player.rect.midtop, sprite.damage, 'damage')
-                                 sprite.kill()
-                             
-                             # [НОВОЕ] Снаряды игрока -> во врагов/боссов
-                             elif sprite.owner_type == 'player':
-                                 # Проверяем обычных врагов
-                                 hit_enemies = pygame.sprite.spritecollide(sprite, self.enemies, False)
-                                 for target in hit_enemies:
-                                     if hasattr(target, 'take_damage'):
-                                         target.take_damage(sprite.damage)
-                                         self.create_damage_text(target.rect.midtop, sprite.damage, 'damage')
-                                         sprite.kill()
-                                         break # Один снаряд - один враг (или пробивной?) пока исчезает
-                    
-                    # Ловушки
-                    if hasattr(self, 'traps'):
-                        hit_traps = pygame.sprite.spritecollide(self.player, self.traps, False)
-                        for trap in hit_traps:
-                            trap_rect = getattr(trap, 'hitbox', trap.rect)
-                            if self.player.rect.colliderect(trap_rect):
-                                dmg = trap.damage
-                                trap_mod = self.debuff_manager.get_debuff_modifier('trap_damage')
-                                if trap_mod > 1.0: dmg = 2
-                                self.player.get_damage(amount=dmg, source='trap')
-                                self.create_damage_text(self.player.rect.midtop, dmg, 'damage')
-                    
-                    # Пикапы
-                    hit_pickups = pygame.sprite.spritecollide(self.player, self.pickups, True) 
-                    for pickup in hit_pickups:
-                        if pickup.uid: self.player.world_state.append(pickup.uid)
-                        if pickup.item_data.effect == 'WIN_GAME': self.game_state = 'victory'
-                        if pickup.item_type == 'ability':
-                            ab = pickup.item_data.effect.split(':')[1]
-                            self.player.abilities[ab] = True
-                            self.start_dialogue("НАЙДЕНО", [f"Вы получили способность: {ab.upper()}!", "Нажмите Shift для использования."])
-                        else:
-                            self.player.inventory.add_item(pickup.item_data)
-                            self.ui.show_notification(f"Подобрано: {pickup.item_data.name}")
-
-                    # Атаки ближнего боя
-                    for attack in self.attack_sprites:
-                        hits = pygame.sprite.spritecollide(attack, self.enemies, False)
-                        for target in hits:
-                            if hasattr(target, 'take_damage'):
-                                dead = target.take_damage(attack.damage)
-                                self.create_damage_text(target.rect.midtop, attack.damage, 'damage')
-                                
-                                if dead: self.create_death_particles(target.rect.center, 'orange')
-                                else: self.create_hit_particles(target.rect.center)
-                            attack.kill()
-                    
-                    for sprite in self.all_sprites:
-                        if isinstance(sprite, ForgottenNPC): sprite.update(dt)
-
-                if self.player and self.game_state != 'pause':
+                if self.player:
                     self.all_sprites.custom_draw(self.player)
+                    
                     if self.game_state == 'play':
+                        self.vfx.draw(self) # Свет и Fade
                         self.ui.display(self.player)
                         if self.bosses:
                             for boss in self.bosses:
                                 if isinstance(boss, Boss) and boss.is_alive and boss.state != 'patrol':
-                                    self.ui.show_boss_health(boss)
-                                    break
+                                    self.ui.show_boss_health(boss); break
                 
-                if self.game_state == 'pause': 
-                    self.ui.display_inventory(self.player, self.current_level_obj.level_name)
+                if self.game_state == 'pause': self.ui.display_inventory(self.player, self.current_level_obj.level_name)
                 elif self.game_state == 'levelup': self.levelup_menu.draw()
                 elif self.game_state == 'game_over': self.ui.display_game_over()
                 elif self.game_state == 'shop': self.shop_menu.draw()

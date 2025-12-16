@@ -24,12 +24,12 @@ CAMERA_BORDERS = {
 }
 
 # --- ИГРОК ---
-PLAYER_SPEED = 300
+PLAYER_SPEED = 320         # [БАЛАНС] Чуть быстрее (было 300)
 GRAVITY = 0.8
 JUMP_FORCE = -16
 DASH_SPEED = 600
 DASH_DURATION = 0.2
-DASH_COOLDOWN = 1.5
+DASH_COOLDOWN = 1.2        # [БАЛАНС] Кулдаун снижен (был 1.5)
 
 # Game Feel
 KNOCKBACK_SPEED = 500       
@@ -50,17 +50,17 @@ WALL_JUMP_FORCE_Y = -14
 
 # --- БОЙ ---
 ATTACK_COOLDOWN = 0.4
-ATTACK_DAMAGE = 3
+ATTACK_DAMAGE = 4          # [БАЛАНС] Базовый урон мечом выше (был 3)
 ATTACK_RANGE_X = 64
 ATTACK_RANGE_Y = 64
 ATTACK_DURATION = 0.2
-INVULNERABILITY_DURATION = 1000 
+INVULNERABILITY_DURATION = 800 # [БАЛАНС] Окно неуязвимости меньше (было 1000)
 
-# [НОВОЕ] Магия игрока
-MAGIC_COST = 1          # Цена выстрела (1 заряд Воли)
-MAGIC_DAMAGE = 5        # Урон (сильнее обычного удара)
-MAGIC_SPEED = 450       # Скорость полета
-MAGIC_COOLDOWN = 0.5    # Задержка между выстрелами
+# [БАЛАНС] Магия игрока
+MAGIC_COST = 1          
+MAGIC_DAMAGE = 10       # [БАЛАНС] Сила магии удвоена (было 5)
+MAGIC_SPEED = 500       
+MAGIC_COOLDOWN = 0.8    # [БАЛАНС] Но стрелять можно реже (было 0.5)
 
 # --- ЗДОРОВЬЕ И ВОЛЯ ---
 STARTING_CANDLES = 3      
@@ -68,7 +68,7 @@ HITS_PER_CANDLE = 2
 MAX_TOTAL_HP = 20 
 
 WILL_MAX_CHARGES = 3
-WILL_REGEN_TIME = 45.0   
+WILL_REGEN_TIME = 35.0     # [БАЛАНС] Восстановление быстрее (было 45.0)
 
 # --- ИНВЕНТАРЬ ---
 INVENTORY_SLOTS = 9 
@@ -77,8 +77,8 @@ INVENTORY_SLOTS = 9
 DAMAGE_BONUS_PER_LEVEL = 1 
 HP_BONUS_PER_LEVEL = 1
 MAX_LEVEL_STAT = 10
-SOUL_COST_BASE = 100
-SOUL_COST_MULTIPLIER = 1.15
+SOUL_COST_BASE = 150       # [БАЛАНС] Начальная цена выше (было 100)
+SOUL_COST_MULTIPLIER = 1.2 # [БАЛАНС] Прогрессия цены круче (было 1.15)
 
 DROP_SOULS_MIN = 15
 DROP_SOULS_MAX = 50
