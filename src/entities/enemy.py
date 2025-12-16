@@ -5,8 +5,9 @@ from src.core.settings import *
 from src.systems.projectile import Projectile 
 
 class Enemy(pygame.sprite.Sprite):
-    def __init__(self, pos, groups, obstacle_sprites, grant_callback, audio_manager=None, shake_callback=None):
+    def __init__(self, pos, groups, obstacle_sprites, grant_callback, audio_manager=None, shake_callback=None, uid=None):
         super().__init__(groups)
+        self.uid = uid 
         self.audio_manager = audio_manager
         self.shake_callback = shake_callback
         
@@ -19,7 +20,7 @@ class Enemy(pygame.sprite.Sprite):
         self.direction = pygame.math.Vector2()
         self.speed = 80
         self.gravity = 0.8
-        self.jump_force = -14 # Сила прыжка врага
+        self.jump_force = -14
         self.obstacle_sprites = obstacle_sprites
         self.on_ground = False
         
@@ -35,7 +36,6 @@ class Enemy(pygame.sprite.Sprite):
         self.is_alive = True
         self.grant_callback = grant_callback
         
-        # Состояния
         self.is_berserk = False
         self.can_attack = True
         self.attack_cooldown = 2.0 
@@ -73,9 +73,9 @@ class Enemy(pygame.sprite.Sprite):
                     self.update_appearance()
 
     def update_appearance(self):
-        if self.is_berserk: self.image.fill('#FF4500') # Огненно-оранжевый
+        if self.is_berserk: self.image.fill('#FF4500')
         elif isinstance(self, FlyingEnemy): self.image.fill('cyan')
-        elif isinstance(self, ShieldEnemy): pass # У него своя отрисовка
+        elif isinstance(self, ShieldEnemy): pass
         else: self.image.fill('orange')
 
     def perform_attack(self):
@@ -93,9 +93,7 @@ class Enemy(pygame.sprite.Sprite):
             dist, direction_vec = self.get_player_distance_direction()
             self.direction.x = direction_vec.x 
             
-            # Логика прыжка
             if self.on_ground:
-                # 1. Если перед врагом стена
                 wall_check_dist = 40
                 check_rect = self.hitbox.copy()
                 check_rect.x += self.direction.x * wall_check_dist
@@ -105,7 +103,6 @@ class Enemy(pygame.sprite.Sprite):
                         self.jump()
                         break
                 
-                # 2. Если игрок значительно выше врага
                 if self.player_ref.pos.y < self.pos.y - 100 and dist < 200:
                     self.jump()
         else:
@@ -180,7 +177,6 @@ class Enemy(pygame.sprite.Sprite):
         self.is_berserk = True
         self.speed *= 1.4
         self.attack_cooldown *= 0.6
-        print(f"{self.__class__.__name__} впал в ярость!")
 
     def die(self):
         self.is_alive = False
@@ -189,6 +185,11 @@ class Enemy(pygame.sprite.Sprite):
             souls = random.randint(DROP_SOULS_MIN, DROP_SOULS_MAX)
             coins = random.randint(DROP_COINS_MIN, DROP_COINS_MAX)
             self.grant_callback(souls_amount=souls, coins_amount=coins)
+        
+        # Сохранение смерти врага для предотвращения респавна ДО костра
+        if self.uid and self.player_ref:
+            self.player_ref.world_state.append(self.uid)
+            
         self.kill()
 
     def update(self, dt):
@@ -203,8 +204,8 @@ class Enemy(pygame.sprite.Sprite):
         self.move(dt) 
 
 class FlyingEnemy(Enemy):
-    def __init__(self, pos, groups, obstacle_sprites, grant_callback, audio_manager=None, shake_callback=None):
-        super().__init__(pos, groups, obstacle_sprites, grant_callback, audio_manager, shake_callback)
+    def __init__(self, pos, groups, obstacle_sprites, grant_callback, audio_manager=None, shake_callback=None, uid=None):
+        super().__init__(pos, groups, obstacle_sprites, grant_callback, audio_manager, shake_callback, uid)
         self.image = pygame.Surface((40, 40)); self.image.fill('cyan') 
         self.rect = self.image.get_rect(topleft=pos)
         self.hitbox = self.rect.inflate(-10, -10)
@@ -237,8 +238,8 @@ class FlyingEnemy(Enemy):
         self.can_attack = False
 
 class ShieldEnemy(Enemy):
-    def __init__(self, pos, groups, obstacle_sprites, grant_callback, audio_manager=None, shake_callback=None):
-        super().__init__(pos, groups, obstacle_sprites, grant_callback, audio_manager, shake_callback)
+    def __init__(self, pos, groups, obstacle_sprites, grant_callback, audio_manager=None, shake_callback=None, uid=None):
+        super().__init__(pos, groups, obstacle_sprites, grant_callback, audio_manager, shake_callback, uid)
         self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
         self.image.fill('#4682B4') 
         self.hp = 4; self.max_hp = 4; self.speed = 60; self.is_blocking = True

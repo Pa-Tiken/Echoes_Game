@@ -6,7 +6,7 @@ import os
 from src.core.settings import *
 from src.entities.player import Player
 from src.ui.ui import UI 
-from src.ui.ui_menus import LevelUpMenu, MainMenu, ShopMenu, BonfireMenu, SkillDistributionMenu
+from src.ui.ui_menus import LevelUpMenu, MainMenu, ShopMenu, BonfireMenu, SkillDistributionMenu, SettingsMenu, SlotMenu
 from src.ui.damage_text import DamageText 
 from src.systems.projectile import Projectile 
 from src.systems.debuffs import DebuffManager
@@ -26,7 +26,9 @@ from src.systems.vfx import VFXManager
 class Game:
     def __init__(self):
         pygame.init()
+        self.fullscreen = False
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+        
         pygame.display.set_caption(TITLE)
         self.clock = pygame.time.Clock()
         self.target_level_name = None
@@ -54,6 +56,8 @@ class Game:
         self.game_state = 'main_menu' 
         self.main_menu = MainMenu()
         self.bonfire_menu = BonfireMenu()
+        self.settings_menu = SettingsMenu(self)
+        self.slot_menu = SlotMenu()
         self.skill_menu = None
         
         self.player = None 
@@ -61,16 +65,30 @@ class Game:
         self.current_level_obj = None 
         self.shop_menu = None
         self.active_npc = None
+        self.is_game_active = False # Флаг активной сессии
         
         self.current_dialogue_lines = []
         self.current_dialogue_index = 0
         self.current_speaker_name = ""
 
+    def toggle_fullscreen(self):
+        self.fullscreen = not self.fullscreen
+        if self.fullscreen:
+            self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN)
+        else:
+            self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+        # Обновляем ссылки на поверхность
+        self.ui.display_surface = self.screen
+        self.all_sprites.display_surface = self.screen
+        self.background.layer1.display_surface = self.screen
+        self.background.layer2.display_surface = self.screen
+        self.background.layer3.display_surface = self.screen
+
     def create_tile(self, pos): 
         Tile(pos, TILE_SIZE, [self.all_sprites, self.obstacles])
 
-    def create_enemy(self, pos):
-        enemy = Enemy(pos, [self.all_sprites, self.enemies], self.obstacles, self.grant_resources, self.audio_manager, self.trigger_shake)
+    def create_enemy(self, pos, uid=None):
+        enemy = Enemy(pos, [self.all_sprites, self.enemies], self.obstacles, self.grant_resources, self.audio_manager, self.trigger_shake, uid=uid)
         if self.player: enemy.import_player(self.player)
 
     def create_boss(self, pos, boss_type='warrior', uid=None):
@@ -97,14 +115,35 @@ class Game:
         self.game_state = 'play'
         self.audio_manager.play_music('hall_hub')
         self.vfx.start_fade('in')
+        self.is_game_active = True
 
-    def save_game(self):
+    def save_game(self, slot_num):
         if self.player:
             data = self.player.get_save_data()
+            filename = f'save_slot_{slot_num}.json'
             try:
-                with open('save_file.json', 'w') as f: json.dump(data, f)
-                print("Игра сохранена.")
+                with open(filename, 'w') as f: json.dump(data, f)
+                print(f"Игра сохранена в слот {slot_num}.")
+                self.ui.show_notification(f"СОХРАНЕНО: СЛОТ {slot_num}")
+                self.slot_menu = SlotMenu() # Обновляем список
             except Exception as e: print(f"Save error: {e}")
+
+    def load_game(self, slot_num):
+        filename = f'save_slot_{slot_num}.json'
+        if not os.path.exists(filename): 
+            self.ui.show_notification("Слот пуст!")
+            return False
+        try:
+            with open(filename, 'r') as f: data = json.load(f)
+            self.start_new_game() # Сброс мира
+            if self.player:
+                self.player.load_save_data(data)
+                self.player.apply_artifact_buffs()
+                self.progression_manager.sync_from_player()
+            return True
+        except Exception as e: 
+            print(f"Ошибка загрузки: {e}")
+            return False
 
     def grant_resources(self, souls_amount, coins_amount):
         if self.player:
@@ -140,23 +179,10 @@ class Game:
             self.target_level_name = None
 
     def respawn_player(self):
-        self.load_game()
-
-    def load_game(self):
-        if not os.path.exists('save_file.json'): 
-            print("Сейв не найден, новая игра.")
-            self.start_new_game()
-            return
-        try:
-            with open('save_file.json', 'r') as f: data = json.load(f)
-            self.start_new_game()
-            if self.player:
-                self.player.load_save_data(data)
-                self.player.apply_artifact_buffs()
-                self.progression_manager.sync_from_player()
-        except Exception as e: 
-            print(f"Ошибка загрузки: {e}")
-            self.start_new_game()
+        # При смерти загружаем последний активный слот или рестарт
+        # Для простоты - перезагружаем игру
+        self.game_state = 'main_menu'
+        self.is_game_active = False
 
     def start_dialogue(self, name, lines):
         self.current_speaker_name = name
@@ -167,106 +193,187 @@ class Game:
     def run(self):
         while True:
             dt = self.clock.tick(FPS) / 1000 
-            for event in pygame.event.get():
+            events = pygame.event.get()
+            
+            mouse_pos = pygame.mouse.get_pos()
+            mouse_click = False
+
+            for event in events:
                 if event.type == pygame.QUIT: pygame.quit(); sys.exit()
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1: mouse_click = True
+                
+                is_nav_up = False
+                is_nav_down = False
+                is_confirm = False
+                is_cancel = False
+                
+                if event.type == pygame.KEYDOWN:
+                    if event.key in (pygame.K_UP, pygame.K_w): is_nav_up = True
+                    if event.key in (pygame.K_DOWN, pygame.K_s): is_nav_down = True
+                    if event.key in (pygame.K_RETURN, pygame.K_SPACE): is_confirm = True
+                    if event.key == pygame.K_ESCAPE: is_cancel = True
 
+                # --- ОБРАБОТКА СОСТОЯНИЙ ---
+                
                 if self.game_state == 'main_menu':
-                    if event.type == pygame.KEYDOWN:
-                        if event.key in (pygame.K_UP, pygame.K_w): self.main_menu.navigate('up')
-                        elif event.key in (pygame.K_DOWN, pygame.K_s): self.main_menu.navigate('down')
-                        elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                            a = self.main_menu.select()
-                            if a == 'Новая Игра': self.start_new_game()
-                            elif a == 'Продолжить': self.load_game()
-                            elif a == 'Выход': pygame.quit(); sys.exit()
-                    continue 
+                    hover_choice = self.main_menu.update_mouse(mouse_pos, mouse_click)
+                    action = hover_choice if hover_choice else None
+                    
+                    if is_nav_up: self.main_menu.navigate('up')
+                    elif is_nav_down: self.main_menu.navigate('down')
+                    elif is_confirm: action = self.main_menu.select()
+                    
+                    if action:
+                        if action == 'Новая Игра': self.start_new_game()
+                        elif action == 'Продолжить': 
+                            if self.is_game_active: self.game_state = 'play'
+                            else: self.ui.show_notification("Нет активной игры!")
+                        elif action == 'Загрузить':
+                             self.slot_menu = SlotMenu()
+                             self.game_state = 'load_slot_menu'
+                        elif action == 'Настройки': self.game_state = 'settings'
+                        elif action == 'Выход': pygame.quit(); sys.exit()
 
-                if self.game_state == 'bonfire_menu':
-                    if event.type == pygame.KEYDOWN:
-                        if event.key in (pygame.K_UP, pygame.K_w): self.bonfire_menu.navigate('up')
-                        elif event.key in (pygame.K_DOWN, pygame.K_s): self.bonfire_menu.navigate('down')
-                        elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                            choice = self.bonfire_menu.select()
-                            if choice == 'Сохранить прогресс': self.save_game(); self.ui.show_notification("ПРОГРЕСС СОХРАНЕН")
-                            elif choice == 'Распределение навыков': self.skill_menu = SkillDistributionMenu(self.player, self.progression_manager); self.game_state = 'skill_menu'
-                            elif choice == 'Уйти': self.game_state = 'play'
-                        elif event.key == pygame.K_ESCAPE: self.game_state = 'play'
-                    continue
+                elif self.game_state == 'load_slot_menu':
+                    hover_choice = self.slot_menu.update_mouse(mouse_pos, mouse_click)
+                    action = hover_choice if hover_choice else None
+                    if is_nav_up: self.slot_menu.navigate('up')
+                    elif is_nav_down: self.slot_menu.navigate('down')
+                    elif is_confirm: action = self.slot_menu.select()
+                    elif is_cancel: self.game_state = 'main_menu'
 
-                if self.game_state == 'skill_menu':
-                    if event.type == pygame.KEYDOWN:
-                        if event.key in (pygame.K_UP, pygame.K_w): self.skill_menu.navigate('up')
-                        elif event.key in (pygame.K_DOWN, pygame.K_s): self.skill_menu.navigate('down')
-                        elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                            choice = self.skill_menu.select()
-                            if choice == 'Назад': self.game_state = 'bonfire_menu'
-                            elif choice == 'Свечи (HP)': self.progression_manager.upgrade_stat('hp')
-                            elif choice == 'Боевые навыки (DMG)': self.progression_manager.upgrade_stat('dmg')
-                            elif choice == 'Воля': self.progression_manager.upgrade_stat('will')
-                        elif event.key == pygame.K_ESCAPE: self.game_state = 'bonfire_menu'
-                    continue
+                    if action:
+                        if action == 'Назад': self.game_state = 'main_menu'
+                        else:
+                            idx = self.slot_menu.get_slot_index()
+                            if idx and self.load_game(idx): self.game_state = 'play'
 
-                if self.game_state == 'play' and self.vfx.fade_state is None:
+                elif self.game_state == 'save_slot_menu':
+                    hover_choice = self.slot_menu.update_mouse(mouse_pos, mouse_click)
+                    action = hover_choice if hover_choice else None
+                    if is_nav_up: self.slot_menu.navigate('up')
+                    elif is_confirm: action = self.slot_menu.select()
+                    elif is_cancel: self.game_state = 'bonfire_menu'
+                    
+                    if action:
+                        if action == 'Назад': self.game_state = 'bonfire_menu'
+                        else:
+                            idx = self.slot_menu.get_slot_index()
+                            if idx: 
+                                self.save_game(idx)
+                                self.game_state = 'play' # Возврат в игру после сохранения
+
+                elif self.game_state == 'settings':
+                    hover_choice = self.settings_menu.update_mouse(mouse_pos, mouse_click)
+                    action = hover_choice if hover_choice else None
+                    
+                    if is_nav_up: self.settings_menu.navigate('up')
+                    elif is_confirm: action = self.settings_menu.select()
+                    elif is_cancel: self.game_state = 'main_menu'
+                    
+                    if action:
+                        if self.settings_menu.select_action(action) == 'back': self.game_state = 'main_menu'
+
+                elif self.game_state == 'bonfire_menu':
+                    hover_choice = self.bonfire_menu.update_mouse(mouse_pos, mouse_click)
+                    action = hover_choice if hover_choice else None
+                    
+                    if is_nav_up: self.bonfire_menu.navigate('up')
+                    elif is_confirm: action = self.bonfire_menu.select()
+                    elif is_cancel: self.game_state = 'play'
+
+                    if action:
+                        if action == 'Сохранить': 
+                             self.slot_menu = SlotMenu()
+                             self.game_state = 'save_slot_menu'
+                        elif action == 'Навыки': 
+                             self.skill_menu = SkillDistributionMenu(self.player, self.progression_manager)
+                             self.game_state = 'skill_menu'
+                        elif action == 'Уйти': self.game_state = 'play'
+
+                elif self.game_state == 'skill_menu':
+                    hover_choice = self.skill_menu.update_mouse(mouse_pos, mouse_click)
+                    action = hover_choice if hover_choice else None
+                    if is_nav_up: self.skill_menu.navigate('up')
+                    elif is_confirm: action = self.skill_menu.select()
+                    elif is_cancel: self.game_state = 'bonfire_menu'
+                    
+                    if action:
+                         if action == 'Назад': self.game_state = 'bonfire_menu'
+                         elif action == 'Свечи (HP)': self.progression_manager.upgrade_stat('hp')
+                         elif action == 'Боевые навыки (DMG)': self.progression_manager.upgrade_stat('dmg')
+                         elif action == 'Воля': self.progression_manager.upgrade_stat('will')
+
+                elif self.game_state == 'shop':
+                    if is_nav_up: self.shop_menu.navigate('up')
+                    elif is_nav_down: self.shop_menu.navigate('down')
+                    elif is_confirm:
+                        result = self.shop_menu.select()
+                        if result == 'exit': self.game_state = 'play'
+                        else: 
+                            self.ui.show_notification(result)
+                            if "Куплено" in result or "Здоровье" in result: self.audio_manager.play_sfx('collect')
+                    elif is_cancel: self.game_state = 'play'
+                
+                elif self.game_state == 'dialogue_choice':
                     if event.type == pygame.KEYDOWN:
-                        if event.key in (pygame.K_TAB, pygame.K_i): self.game_state = 'pause'; continue
-                        if event.key == pygame.K_SPACE: self.player.buffer_jump()
-                        if event.key == pygame.K_k: self.player.shoot_magic()
-                        if event.key == pygame.K_e: self.player.switch_weapon()
-                        if event.key == pygame.K_r: self.player.heal_with_will()
-                        if event.key == pygame.K_f:
+                        if event.key == pygame.K_e: 
+                            lines = self.active_npc.make_choice('help')
+                            self.start_dialogue(self.active_npc.name, lines)
+                        elif event.key in (pygame.K_q, pygame.K_ESCAPE): 
+                            lines = self.active_npc.make_choice('ignore')
+                            self.start_dialogue(self.active_npc.name, lines)
+
+                elif self.game_state == 'play' and self.vfx.fade_state is None:
+                    if event.type == pygame.KEYDOWN:
+                        if event.key in (pygame.K_TAB, pygame.K_i): self.game_state = 'pause'
+                        elif event.key == pygame.K_ESCAPE: self.game_state = 'main_menu'; self.main_menu = MainMenu()
+                        elif event.key == pygame.K_SPACE: self.player.buffer_jump()
+                        elif event.key == pygame.K_k: self.player.shoot_magic()
+                        elif event.key == pygame.K_e: self.player.switch_weapon()
+                        elif event.key == pygame.K_r: self.player.heal_with_will()
+                        elif event.key == pygame.K_LSHIFT: 
+                            if self.player.abilities['dash']: self.player.perform_dash()
+                        elif event.key == pygame.K_z: self.player.perform_roll()
+                        
+                        elif event.key == pygame.K_f:
                             for s in self.all_sprites:
                                 if isinstance(s, (Vendor, ForgottenNPC)):
-                                    if (pygame.math.Vector2(s.rect.center)-self.player.pos).length() < 80:
+                                    if (pygame.math.Vector2(s.rect.center)-self.player.pos).length() < 100:
                                         self.active_npc = s
                                         if isinstance(s, Vendor): 
                                             self.shop_menu = ShopMenu(self.player, s); self.game_state = 'shop'
-                                        
-                                        # [ИСПРАВЛЕНИЕ] Логика квестов NPC
                                         elif isinstance(s, ForgottenNPC): 
                                             if s.state == 'completed':
                                                 self.start_dialogue(s.name, ["(Здесь только эхо света...)"])
                                             elif s.state == 'quest_active':
-                                                # Проверка выполнения квеста (заберет предмет если есть)
                                                 lines = s.check_quest_completion(self.player)
                                                 self.start_dialogue(s.name, lines)
                                             else:
-                                                # Иначе выбор: помочь или уйти
                                                 self.game_state = 'dialogue_choice'
                                         break
                             for b in self.checkpoints:
-                                if (pygame.math.Vector2(b.rect.center)-self.player.pos).length() < 80:
+                                if (pygame.math.Vector2(b.rect.center)-self.player.pos).length() < 100:
                                     self.game_state = 'bonfire_menu'
                                     break
-                        if event.key == pygame.K_ESCAPE: self.game_state = 'main_menu'; self.main_menu = MainMenu()
 
-                if self.game_state == 'shop':
-                    if event.type == pygame.KEYDOWN:
-                        if event.key == pygame.K_UP: self.shop_menu.navigate('up')
-                        elif event.key == pygame.K_DOWN: self.shop_menu.navigate('down')
-                        elif event.key == pygame.K_RETURN:
-                            result = self.shop_menu.select()
-                            if result == 'exit': self.game_state = 'play'
-                            else: 
-                                self.ui.show_notification(result) # Отправляем уведомление
-                                if "Куплено" in result or "Здоровье" in result: self.audio_manager.play_sfx('collect')
-                        elif event.key == pygame.K_ESCAPE: self.game_state = 'play'
-                if self.game_state == 'dialogue':
-                    if event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN):
+                elif self.game_state == 'dialogue':
+                    if is_confirm:
                         self.current_dialogue_index += 1
                         if self.current_dialogue_index >= len(self.current_dialogue_lines):
                             if self.active_npc and hasattr(self.active_npc, 'state') and self.active_npc.state == 'completed': self.active_npc.kill()
                             self.game_state = 'play'; self.active_npc = None
-                if self.game_state == 'pause':
-                    if event.type == pygame.KEYDOWN and event.key in (pygame.K_TAB, pygame.K_i, pygame.K_ESCAPE): self.game_state = 'play'
-                if self.game_state == 'victory':
-                    if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE: self.game_state = 'main_menu'
-                if self.game_state == 'game_over':
-                    if event.type == pygame.KEYDOWN and event.key == pygame.K_r: self.respawn_player()
-                if self.game_state == 'dialogue_choice':
-                    if event.type == pygame.KEYDOWN:
-                        if event.key == pygame.K_e: lines = self.active_npc.make_choice('help'); self.start_dialogue(self.active_npc.name, lines)
-                        elif event.key in (pygame.K_q, pygame.K_ESCAPE): lines = self.active_npc.make_choice('ignore'); self.start_dialogue(self.active_npc.name, lines)
 
+                elif self.game_state == 'pause':
+                    if event.type == pygame.KEYDOWN and event.key in (pygame.K_TAB, pygame.K_i, pygame.K_ESCAPE): self.game_state = 'play'
+
+                elif self.game_state == 'victory':
+                    if is_cancel or is_confirm: self.game_state = 'main_menu'
+
+                elif self.game_state == 'game_over':
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_r: self.respawn_player()
+                    elif is_cancel: self.game_state = 'main_menu'
+            
             self.audio_manager.update()
             if self.game_state == 'play':
                 self.current_level_obj.run()
@@ -282,6 +389,10 @@ class Game:
                         self.player.current_hp = self.player.max_hp
                         self.player.will_charges = self.player.will_max_charges
                         self.create_damage_text(self.player.rect.midtop, "RESTORED", 'heal')
+                        
+                        # [ВАЖНО] Респавн обычных врагов (очищаем их ID из памяти игрока)
+                        self.player.world_state = [uid for uid in self.player.world_state if not uid.startswith('enemy_')]
+                        print("Враги респавнились!")
 
                 for sprite in self.all_sprites:
                     if isinstance(sprite, Projectile):
@@ -292,13 +403,12 @@ class Game:
                             for t in hits: 
                                 if hasattr(t, 'take_damage'): t.take_damage(sprite.damage); self.create_damage_text(t.rect.midtop, sprite.damage, 'damage'); sprite.kill(); break
                 
-                if hasattr(self, 'traps'):
-                    hit_traps = pygame.sprite.spritecollide(self.player, self.traps, False)
-                    for trap in hit_traps:
-                        if self.player.rect.colliderect(getattr(trap, 'hitbox', trap.rect)):
-                            dmg = trap.damage
-                            if self.debuff_manager.get_debuff_modifier('trap_damage') > 1.0: dmg = 2
-                            self.player.get_damage(amount=dmg, source='trap'); self.create_damage_text(self.player.rect.midtop, dmg, 'damage')
+                hit_traps = pygame.sprite.spritecollide(self.player, self.traps, False)
+                for trap in hit_traps:
+                    if self.player.rect.colliderect(getattr(trap, 'hitbox', trap.rect)):
+                        dmg = trap.damage
+                        if self.debuff_manager.get_debuff_modifier('trap_damage') > 1.0: dmg = 2
+                        self.player.get_damage(amount=dmg, source='trap'); self.create_damage_text(self.player.rect.midtop, dmg, 'damage')
 
                 for pickup in pygame.sprite.spritecollide(self.player, self.pickups, True):
                     if pickup.uid: self.player.world_state.append(pickup.uid)
@@ -318,18 +428,21 @@ class Game:
                             if dead: self.create_death_particles(target.rect.center, 'orange')
                             else: self.create_hit_particles(target.rect.center)
                         attack.kill()
+                
                 for s in self.all_sprites:
                     if isinstance(s, ForgottenNPC): s.update(dt)
 
             if self.game_state == 'main_menu': self.main_menu.draw()
-            elif self.game_state == 'bonfire_menu': self.bonfire_menu.draw()
+            elif self.game_state == 'settings': self.settings_menu.draw()
+            elif self.game_state == 'load_slot_menu': self.slot_menu.draw()
+            elif self.game_state == 'save_slot_menu': self.slot_menu.draw()
+            elif self.game_state == 'bonfire_menu': 
+                self.bonfire_menu.draw()
+                self.ui.display_notifications() # Уведомления поверх меню
             elif self.game_state == 'skill_menu': self.skill_menu.draw()
-            
-            # [ИСПРАВЛЕНИЕ] Отрисовка магазина и уведомлений поверх него
             elif self.game_state == 'shop' and self.shop_menu: 
                 self.shop_menu.draw()
-                self.ui.display_notifications() # Рисуем уведомления поверх магазина
-            
+                self.ui.display_notifications()
             elif self.game_state == 'victory': self.ui.display_victory()
             elif self.game_state == 'game_over': self.ui.display_game_over()
             else:

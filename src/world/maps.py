@@ -1,138 +1,118 @@
 # src/world/maps.py
 from src.core.settings import TILE_SIZE
 
-# ОБОЗНАЧЕНИЯ:
-# X - Стена/Пол
-# P - Игрок (Точка входа)
-# E - Враг (Наземный)
-# F - Враг (Летающий)
-# G - Страж со щитом (Shield Guardian) [НОВОЕ]
-# B - Босс / Переход к боссу
-# C - Чекпоинт
-# T - Торговец
-# M - NPC
-# I - Предмет
-# S - Шипы
-# H - Выход в Хаб
-# 1, 2, 3 - Переходы между уровнями
-
+# I - Квестовый предмет (Важно!)
+# M - Квестовый NPC
 LEVELS = {
-    # --- ХАБ ---
     'hall_hub': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                                      X',
-        'X                                      X',
-        'X              F                       X',
-        'X            XXXXX                     X',
-        'X           X     X                    X',
-        'X   1      X       X       3           X',
-        'X XXXXX    T   P   C     XXXXX         X', 
-        'X      X XXXXXXXXXXXXXXX X             X',
-        'X      X               X X             X',
-        'X              2                       X', 
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                                              X',
+        'X   T                   C                M     X', 
+        'X XXXXX               XXXXX            XXXXX   X',
+        'X X 1 X               X 2 X            X 3 X   X',
+        'X X   X               X   X            X   X   X',
+        'X X   X               X   X            X   X   X',
+        'X                   P                          X',
+        'X                                              X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
     
-    # --- УРОВЕНЬ 1: ХРАМ ---
+    # LEVEL 1: Предмет спрятан в начале уровня на возвышенности (требует прыжков)
     'level_1': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                                                              X',
-        'H                                                              B', 
-        'XXXXX                                                       XXXX',
-        'X       E                                                      X',
-        'X     XXXXX                                            XXXX    X',
-        'X               F                                              X',
-        'X            XXXXXXX                            XXXX           X',
-        'X                                          E                   X',
-        'X    P                  S               XXXXXXX                X',
-        'X  XXXXX    XXXXX     XXXXX                                    X',
-        'X                                   F              M           X', 
-        'X                         G      XXXXXXX         XXXXX         X', # E заменен на G
-        'X                       XXXXX    X                             X',
-        'X           I                    X                             X', 
-        'X         XXXXX                  X                             X',
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X H P        X                                                     X',
+        'XXXXX        X                                                     X',
+        'X   X      XXXXX                                         B         X',
+        'X   X       E  I                                       XXXXX       X', # I здесь на платформе
+        'X   XXXXXXXXXXXXX                                    XX     XX     X',
+        'X                 X           F                    XX         XX   X',
+        'X                 X         XXXXX                XX             XXXX',
+        'X       S         X       XX     XX            XX                  X',
+        'X    XXXXXXX      X     XX         XX        XX                    X', 
+        'X                 X   XX             XX    XX             M        X', # NPC внизу
+        'X                 XXXX                 XXXX             XXXXX      X',
+        'X                                                                  X', 
+        'X                                                                  X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
     'boss_arena_1': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                          X',
-        'X                          X',
-        'X         B                X', 
-        'X                          X',
-        'X P                        X', 
-        '1                          X', 
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                              X',
+        'X                              X',
+        'X             B                X',
+        'X                              X',
+        'X P                            X', 
+        '1                              X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
-    # --- УРОВЕНЬ 2: ПОДЗЕМЕЛЬЕ ---
+    # LEVEL 2: Предмет высоко в труднодоступном месте (нужен double jump)
     'level_2': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X H                                                X',
-        'X XXX                                              X',
-        'X   X                                              B',
-        'X   X        E       G                             X', # E заменен на G
-        'X   XXXXXXXXXXXX   XXXX                            X',
-        'X              X   X            I                  X', 
-        'X   P          X   X    XXXXXXXXXXXXXXXX           X',
-        'X XXXXX        X   X                   X           X',
-        'X       S    E     X        M          X     G     X', # E заменен на G
-        'X      XXXXXXXXXXXXX      XXXXX        XXXXXXXXXXXXX',
-        'X                  X                   X           X',
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X H P         X              I                                     X', # I высоко наверху
+        'XXXXXXX       X            XXXXX                                   X',
+        'X     X       X                                              B     X',
+        'X  E  X       X   XXXXX                                   XXXXX    X',
+        'X     X                    F                            XX     X   X',
+        'X     X                  XXXXX                        XX       X   X',
+        'X     X       X    G                                 XX         X  X',
+        'X     X       X  XXXXX                             XX           X  X',
+        'X     X       X          X                       XX             X  X',
+        'X     X       X          X  M                  XX               X  X',
+        'X     X S S S X S S S S S XXXXX S S S S S S S X                 X  X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
     'boss_arena_2': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                          X',
-        'X         K                X', 
-        'X     X       X      X     X', 
-        'X                          X',
-        'X P                        X', 
-        '2                          X', 
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                              X',
+        'X             K                X',
+        'X      X             X         X',
+        'X                              X',
+        'X P                            X',
+        '2                              X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
-    # --- УРОВЕНЬ 3: САДЫ ---
+    # LEVEL 3: Предмет в шахте для Wall Jump
     'level_3': [
-        'XXXXXXXXXXXX',
-        'X     B    X', 
-        'X    XXX   X',
-        'X    X X   X',
-        'X    X X   X',
-        'X    X X   X',
-        'X    X X   X',
-        'X    X X   X',
-        'X  F   X   X',
-        'X      X   X',
-        'XXXXXXXX   XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X      F             G           S             X', # E заменен на G
-        'X    XXXX     XXXXXXXXXXXX     XXXXX           X',
-        'X      M                                       X', 
-        'X    XXXXX           I                         X',
-        'X                  XXXXX                       X',
-        'X H     P                                      X',
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                                            X',
+        'X  B                                         X',
+        'X XXX               F                        X',
+        'X X X             XXXXX                      X',
+        'X X X                                        X',
+        'X X X    G                   G               X',
+        'X X X  XXXXX               XXXXX             X',
+        'X X X         X    I    X                    X', # I В узкой шахте (Wall Jump)
+        'X X X         X  XXXXX  X                    X',
+        'X X X         X         X                    X',
+        'X X X         X         X        M           X',
+        'X X X         X         X      XXXXX         X',
+        'X X X S S S S X S S S S X S S                X',
+        'X H P         X         X                    X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
     'boss_arena_3': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                          X',
-        'X         S                X', 
-        'X                          X',
-        'X   X            X     X   X', 
-        'X P                        X', 
-        '3                          X', 
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                              X',
+        'X             S                X',
+        'X                              X',
+        'X                              X',
+        'X P                            X', 
+        '3                              X', 
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ],
 
     'final_arena': [
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
-        'X                              X',
-        'X              Z               X', 
-        'X                              X',
-        'X   P                          X',
-        'H                              X',
-        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+        'X                                  X',
+        'X                Z                 X',
+        'X                                  X',
+        'X   P                              X',
+        'H                                  X',
+        'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
     ]
 }

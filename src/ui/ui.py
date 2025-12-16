@@ -41,8 +41,8 @@ class UI:
         self.notification_text = text
         self.notification_timer = pygame.time.get_ticks() + self.notification_duration
 
-    def draw_panel(self, rect, title=None):
-        pygame.draw.rect(self.display_surface, UI_SLOT_BG, rect)
+    def draw_panel(self, rect, title=None, bg_color=UI_SLOT_BG):
+        pygame.draw.rect(self.display_surface, bg_color, rect)
         pygame.draw.rect(self.display_surface, UI_BORDER_COLOR, rect, 2)
         if title:
             title_surf = self.small_font.render(title, True, UI_SELECTION_COLOR)
@@ -99,99 +99,137 @@ class UI:
         overlay.fill(UI_INVENTORY_BG_COLOR); overlay.set_alpha(240)
         self.display_surface.blit(overlay, (0, 0))
         
-        self.display_surface.blit(self.large_font.render("ИНВЕНТАРЬ", True, 'white'), (50, 40))
+        self.display_surface.blit(self.large_font.render("МЕНЮ ПЕРСОНАЖА", True, 'white'), (50, 40))
         
-        # Статистика
-        stats_x, stats_y = 50, 120
+        # --- 1. СТАТИСТИКА (СЛЕВА) ---
+        stats_rect = pygame.Rect(50, 120, 380, 400)
+        self.draw_panel(stats_rect, "СТАТИСТИКА")
+        
         pm = player.game_ref.progression_manager
         needed = pm.get_souls_needed() if player.current_level < MAX_PLAYER_LEVEL else "---"
-        stats = [
+        stats_lines = [
             f"Локация: {level_name.replace('_', ' ').title()}",
             f"Уровень: {player.current_level}",
-            f"Опыт: {player.xp_current} / {needed}",
+            f"Души: {player.xp_current} / {needed}",
             f"Очки навыков: {player.skill_points}",
-            f"Монеты: {player.coins}", "",
-            f"Свечи (HP): {player.hp_level}/{MAX_STAT_LEVEL}",
-            f"Боевые навыки (DMG): {player.damage_level}/{MAX_STAT_LEVEL}",
-            f"Воля: {player.will_max_charges} (Ур. {player.will_max_charges - 3})"
+            f"Монеты: {player.coins}",
+            " ",
+            f"HP (Свечи): {player.hp_level} / {MAX_STAT_LEVEL}",
+            f"Урон: {player.damage_level} / {MAX_STAT_LEVEL}",
+            f"Воля: {player.will_max_charges} зарядов"
         ]
-        for line in stats:
-            self.display_surface.blit(self.font.render(line, True, UI_TEXT_COLOR), (stats_x, stats_y))
-            stats_y += 35
+        
+        sx, sy = stats_rect.x + 20, stats_rect.y + 40
+        for line in stats_lines:
+            self.display_surface.blit(self.font.render(line, True, UI_TEXT_COLOR), (sx, sy))
+            sy += 30
 
-        # Артефакты
-        grid_x, grid_y = 500, 120
-        self.display_surface.blit(self.font.render("АРТЕФАКТЫ", True, UI_SELECTION_COLOR), (grid_x, grid_y - 40))
-        for i in range(INVENTORY_SLOTS):
+        # --- 2. ИНВЕНТАРЬ (ЦЕНТР ВЕРХ) ---
+        # Сортировка предметов
+        grid_items = [i for i in player.inventory.items if i.item_type not in ('Map', 'Armor_Buff', 'ability')]
+        special_items = [i for i in player.inventory.items if i.item_type in ('Map', 'Armor_Buff', 'ability')]
+        equipped_artifacts = [s for s in player.inventory.slots if s]
+
+        grid_start_x = 460
+        grid_start_y = 120
+        grid_width = 3 * (UI_ITEM_BOX_SIZE + UI_PADDING)
+        grid_height = 3 * (UI_ITEM_BOX_SIZE + UI_PADDING)
+        
+        # Заголовок
+        inv_title = self.font.render("РЮКЗАК", True, UI_SELECTION_COLOR)
+        self.display_surface.blit(inv_title, (grid_start_x, grid_start_y - 30))
+
+        # Сетка 3x3
+        for i in range(9):
             row, col = i // 3, i % 3
-            x = grid_x + col * (UI_ITEM_BOX_SIZE + UI_PADDING)
-            y = grid_y + row * (UI_ITEM_BOX_SIZE + UI_PADDING)
+            x = grid_start_x + col * (UI_ITEM_BOX_SIZE + UI_PADDING)
+            y = grid_start_y + row * (UI_ITEM_BOX_SIZE + UI_PADDING)
             rect = pygame.Rect(x, y, UI_ITEM_BOX_SIZE, UI_ITEM_BOX_SIZE)
+            
             pygame.draw.rect(self.display_surface, UI_SLOT_BG, rect)
             pygame.draw.rect(self.display_surface, UI_BORDER_COLOR, rect, 2)
             
-            item = player.inventory.slots[i]
-            if item:
-                pygame.draw.rect(self.display_surface, '#4B0082', rect.inflate(-6, -6))
+            if i < len(grid_items):
+                item = grid_items[i]
+                color = 'green' if item.item_type == 'consumable' else 'purple'
+                pygame.draw.rect(self.display_surface, color, rect.inflate(-10, -10))
                 short = item.name[:6] + "." if len(item.name) > 6 else item.name
                 self.display_surface.blit(self.small_font.render(short, True, 'white'), (x + 5, y + 20))
 
-        # --- [ИСПРАВЛЕНИЕ] Отрисовка КАРТЫ ---
-        map_rect = pygame.Rect(SCREEN_WIDTH - 350, 120, 300, 200)
-        self.draw_panel(map_rect, "КАРТА")
+        # --- 3. КЛЮЧЕВЫЕ ПРЕДМЕТЫ (ЦЕНТР НИЗ, ПОД СЕТКОЙ) ---
+        passives_y = grid_start_y + grid_height + 40
+        passives_rect = pygame.Rect(grid_start_x, passives_y, grid_width + 40, 200)
+        self.draw_panel(passives_rect, "ОСОБЫЕ ПРЕДМЕТЫ")
         
-        # Проверяем наличие карты в items или в слотах
-        has_map = any("Карта" in (i.name if i else "") for i in player.inventory.items + [x for x in player.inventory.slots if x])
+        py = passives_rect.y + 40
+        px = passives_rect.x + 15
+        
+        all_passives = special_items + equipped_artifacts
+        if not all_passives:
+             self.display_surface.blit(self.small_font.render("(Пусто)", True, 'gray'), (px, py))
+        else:
+            for item in all_passives:
+                if "Карта" not in item.name: # Карту не пишем в список, она рисуется справа
+                    self.display_surface.blit(self.small_font.render(f"• {item.name}", True, 'gold'), (px, py))
+                    py += 25
+
+        # --- 4. КАРТА (СПРАВА) ---
+        map_area_x = grid_start_x + grid_width + 80
+        map_rect = pygame.Rect(map_area_x, 120, 350, 250)
+        self.draw_panel(map_rect, "КАРТА МЕСТНОСТИ")
+        
+        has_map = any(i.name == "Карта: Хаб" for i in player.inventory.items)
         
         if has_map:
             layout = LEVELS.get(level_name)
             if layout:
-                scale = 4 # Чуть крупнее
-                # Центрируем карту в окне
+                scale = 4
                 w_map_px = len(layout[0]) * scale
                 h_map_px = len(layout) * scale
                 off_x = map_rect.centerx - w_map_px // 2
                 off_y = map_rect.centery - h_map_px // 2
                 
+                # Рисуем карту только если она помещается или центрируем,
+                # но для простоты рисуем то, что есть.
                 for r, row in enumerate(layout):
                     for c, col in enumerate(row):
                         if col == 'X': 
-                            # Цвет стен сделал светлее (#777777), чтобы видно на темном фоне
                             pygame.draw.rect(self.display_surface, '#777777', (off_x + c*scale, off_y + r*scale, scale, scale))
                 
-                # Позиция игрока (красная точка)
+                # Игрок
                 px = (player.rect.centerx // TILE_SIZE) * scale
                 py = (player.rect.centery // TILE_SIZE) * scale
                 pygame.draw.circle(self.display_surface, 'red', (off_x + px, off_y + py), 4)
             else:
-                t = self.small_font.render("НЕТ ДАННЫХ", True, 'red')
-                self.display_surface.blit(t, t.get_rect(center=map_rect.center))
+                 t = self.small_font.render("НЕТ ДАННЫХ", True, 'gray')
+                 self.display_surface.blit(t, t.get_rect(center=map_rect.center))
         else:
-            t = self.small_font.render("КАРТА НЕ НАЙДЕНА", True, 'gray')
+            t = self.small_font.render("КАРТА НЕ КУПЛЕНА", True, 'gray')
             self.display_surface.blit(t, t.get_rect(center=map_rect.center))
-
-        # Расходники
-        cons_y = map_rect.bottom + 40
-        self.display_surface.blit(self.font.render("РЮКЗАК", True, UI_SELECTION_COLOR), (map_rect.x, cons_y))
-        cons_y += 40
-        if not player.inventory.items:
-            self.display_surface.blit(self.small_font.render("(Пусто)", True, 'gray'), (map_rect.x, cons_y))
-        else:
-            for item in player.inventory.items:
-                self.display_surface.blit(self.small_font.render(f"- {item.name}", True, 'white'), (map_rect.x, cons_y))
-                cons_y += 25
 
     def display_dialogue_box(self, name, text):
         rect = pygame.Rect(50, SCREEN_HEIGHT - 180, SCREEN_WIDTH - 100, 150)
-        self.draw_panel(rect, name)
+        self.draw_panel(rect, name, bg_color='black')
         t_surf = self.dialogue_font.render(text, True, UI_TEXT_COLOR)
         self.display_surface.blit(t_surf, (rect.x + 30, rect.y + 40))
 
     def show_boss_health(self, boss):
         if boss and boss.is_alive:
-            bar_w, bar_h, x, y = 700, 15, (SCREEN_WIDTH-700)//2, SCREEN_HEIGHT-50
-            pygame.draw.rect(self.display_surface, '#111111', (x, y, bar_w, bar_h))
-            pygame.draw.rect(self.display_surface, 'red', (x, y, int(bar_w*(boss.hp/boss.max_hp)), bar_h))
+            bar_w, bar_h = 700, 20
+            x = (SCREEN_WIDTH - bar_w) // 2
+            y = SCREEN_HEIGHT - 60
+            
+            name_surf = self.font.render(boss.name.upper(), True, 'white')
+            name_rect = name_surf.get_rect(center=(SCREEN_WIDTH // 2, y - 20))
+            
+            shadow_surf = self.font.render(boss.name.upper(), True, 'black')
+            self.display_surface.blit(shadow_surf, (name_rect.x + 2, name_rect.y + 2))
+            self.display_surface.blit(name_surf, name_rect)
+
+            pygame.draw.rect(self.display_surface, '#222222', (x, y, bar_w, bar_h))
+            fill_w = int(bar_w * (boss.hp / boss.max_hp))
+            pygame.draw.rect(self.display_surface, '#8B0000', (x, y, fill_w, bar_h))
+            pygame.draw.rect(self.display_surface, 'white', (x, y, bar_w, bar_h), 2)
 
     def display_victory(self):
         self.display_surface.fill('white')
